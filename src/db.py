@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS seen_users (
     reputation     INTEGER NOT NULL DEFAULT 0,
     whitelisted    INTEGER NOT NULL DEFAULT 0,
     verified_ts    REAL,
+    join_via       TEXT,                  -- por dónde entró: `handlers._via_de_entrada` (L72)
     last_msg_id    INTEGER,
     last_msg_text  TEXT,
     last_msg_ts    REAL,
@@ -385,6 +386,8 @@ class DB:
             # que al reentrar el bot no tenía forma de saber que ya había pasado
             # por el aro y se la volvía a pedir.
             self._conn.execute("ALTER TABLE seen_users ADD COLUMN verified_ts REAL")
+        if "join_via" not in su_cols:
+            self._conn.execute("ALTER TABLE seen_users ADD COLUMN join_via TEXT")
         cs_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(chat_settings)").fetchall()}
         if "ocr_enabled" not in cs_cols:
             self._conn.execute(
@@ -687,7 +690,7 @@ class DB:
 
     def record_join(
         self, chat_id: int, user_id: int, username: str | None,
-        join_ts: float | None = None,
+        join_ts: float | None = None, via: str | None = None,
     ) -> None:
         """Registra la entrada de un user. `join_ts` debe ser la hora REAL del
         evento de Telegram (cmu.date), no la de proceso: el bot puede procesar
@@ -697,13 +700,14 @@ class DB:
         with self._cur() as c:
             c.execute(
                 """
-                INSERT INTO seen_users (chat_id, user_id, username, first_seen_ts, join_ts)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO seen_users (chat_id, user_id, username, first_seen_ts, join_ts, join_via)
+                VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT(chat_id, user_id) DO UPDATE SET
                   join_ts=COALESCE(seen_users.join_ts, excluded.join_ts),
+                  join_via=COALESCE(excluded.join_via, seen_users.join_via),
                   username=COALESCE(excluded.username, seen_users.username)
                 """,
-                (chat_id, user_id, username, ts, ts),
+                (chat_id, user_id, username, ts, ts, via),
             )
 
     def actualizar_nombre_visto(self, chat_id: int, user_id: int, nombre: str) -> None:

@@ -70,7 +70,7 @@ class _Sesion:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("respuesta,esperado", [
     (_Respuesta(200, {"tag_name": "v1.1.0", "html_url": "https://x/r"}),
-     {"tag": "v1.1.0", "url": "https://x/r"}),
+     {"tag": "v1.1.0", "url": "https://x/r", "contador": None}),
     (_Respuesta(404), None),                                   # aún no hay ninguna publicada
     (_Respuesta(403, {"message": "rate limit"}), None),
     (_Respuesta(200, {"tag_name": "v1.1.0", "prerelease": True}), None),
@@ -142,6 +142,73 @@ async def test_no_avisa(tmp_db, monkeypatch, tag, entorno):
     monkeypatch.setattr(act, "ultima_version", AsyncMock(return_value=respuesta))
     ctx = _ctx(tmp_db)
     await act.comprobar_job(ctx)
+    ctx.bot.send_message.assert_not_awaited()
+
+
+# ------------------------------------------------------------ contador de copias (L70)
+
+_CONTADOR = "https://github.com/x/y/releases/download/v1.1.0/update-check.json"
+
+
+@pytest.mark.parametrize("assets,esperado", [
+    ([{"name": "update-check.json", "browser_download_url": _CONTADOR}], _CONTADOR),
+    ([{"name": "otro.zip", "browser_download_url": "https://github.com/x/y/otro.zip"}], None),
+    # Solo se descarga de GitHub, diga lo que diga la respuesta.
+    ([{"name": "update-check.json", "browser_download_url": "https://otro.sitio/x"}], None),
+    ([], None), (None, None), (["raro"], None),
+])
+def test_url_del_contador(assets, esperado):
+    assert act._url_contador({"assets": assets}) == esperado
+
+
+class _SesionQueCuenta:
+    def __init__(self, *respuestas):
+        self.respuestas, self.pedidas = list(respuestas), []
+
+    def get(self, url, headers=None, timeout=None):
+        self.pedidas.append((url, headers))
+        return self.respuestas.pop(0)
+
+
+@pytest.mark.asyncio
+async def test_cuenta_una_vez_al_dia_aunque_se_reinicie(tmp_db):
+    s = _SesionQueCuenta(_Respuesta(200))
+    assert await act.contar_copia(s, tmp_db, _CONTADOR) is True
+    assert await act.contar_copia(s, tmp_db, _CONTADOR) is False
+    assert len(s.pedidas) == 1
+    url, cabeceras = s.pedidas[0]
+    # Nada que identifique a la copia: ni en la dirección ni en las cabeceras.
+    assert url == _CONTADOR and set(cabeceras) == {"User-Agent"}
+    assert cabeceras["User-Agent"] == f"CazaSpamBot/{act.__version__}"
+    tmp_db.set_text_pref(act.PREF_CONTADA, "2026-01-01")   # otro día
+    s.respuestas.append(_Respuesta(200))
+    assert await act.contar_copia(s, tmp_db, _CONTADOR) is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("respuesta", [
+    _Respuesta(404), _Respuesta(0, error=aiohttp.ClientConnectionError("sin red")),
+    _Respuesta(0, error=TimeoutError())])
+async def test_si_el_contador_falla_no_se_da_por_contado(tmp_db, respuesta):
+    assert await act.contar_copia(_SesionQueCuenta(respuesta), tmp_db, _CONTADOR) is False
+    assert tmp_db.get_text_pref(act.PREF_CONTADA) is None
+
+
+@pytest.mark.asyncio
+async def test_se_cuenta_aunque_no_haya_version_nueva_y_nunca_con_la_comprobacion_apagada(
+        tmp_db, monkeypatch):
+    monkeypatch.setattr(act, "__version__", "1.1.0")
+    monkeypatch.setattr(act, "ultima_version", AsyncMock(
+        return_value={"tag": "v1.1.0", "url": "https://x", "contador": _CONTADOR}))
+    contar = AsyncMock()
+    monkeypatch.setattr(act, "contar_copia", contar)
+    ctx = _ctx(tmp_db)
+    monkeypatch.setenv("UPDATE_CHECK", "false")
+    await act.comprobar_job(ctx)
+    contar.assert_not_awaited()
+    monkeypatch.delenv("UPDATE_CHECK")
+    await act.comprobar_job(ctx)
+    contar.assert_awaited_once()
     ctx.bot.send_message.assert_not_awaited()
 
 

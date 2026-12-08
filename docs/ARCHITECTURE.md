@@ -29,7 +29,7 @@ cuando solo queda el código. No hace falta leerlo entero, salta a lo que toques
 
 Bot de moderación antispam para Telegram, multi-grupo y federado, en producción 24/7.
 
-- **28.198 líneas** en `src/` (97 módulos), **24.157** en `tests/` (158 ficheros, 2309 tests).
+- **28.795 líneas** en `src/` (99 módulos), **24.997** en `tests/` (161 ficheros, 2364 tests).
 - **29 detectores**, tres capas de listas negras, clasificador propio, panel de ajustes
   por chat, i18n con autodescubrimiento de idiomas.
 - Un solo proceso Python, una sola base SQLite, un contenedor Docker.
@@ -178,7 +178,9 @@ join
 **El mute provisional es la pieza no obvia.** Entre el join y el veredicto pasan varios
 segundos: bio y fotos por MTProto, CAS y lols.bot por red. Sin mute, el spammer escribe
 antes de que el bot termine de mirarle el perfil y el botón SOY HUMANO llega tarde. Se
-mutea primero y se pregunta después.
+mutea primero y se pregunta después. El perfil, lols.bot y CAS se piden a la vez y se leen en el
+orden del diagrama; una lista que falla tres veces seguidas se salta cinco minutos
+(`cortacircuitos.py`), y saltarla no es darla por limpia.
 
 Ese mute solo se deshace dentro de `verification.on_join`. De ahí dos consecuencias que hay
 que respetar al tocar este código:
@@ -909,7 +911,7 @@ capturaba como error genérico y **el ban se perdía en silencio, sin reintento*
 
 ## 13. Tests
 
-**2309 tests en unos 40 segundos**, sin red ni base real. Cada detector tiene sus casos positivos y
+**2364 tests en unos 40 segundos**, sin red ni base real. Cada detector tiene sus casos positivos y
 negativos, con foco en los negativos: un falso positivo es peor que un falso negativo.
 
 Aparte de los tests de lógica, hay **tests meta que protegen invariantes del proyecto**. Cada uno

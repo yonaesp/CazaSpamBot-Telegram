@@ -10,15 +10,20 @@ import logging
 
 import aiohttp
 
+from ..cortacircuitos import Cortacircuitos
 from ..i18n import t
 from . import Hit
 
 log = logging.getLogger(__name__)
 
 _LOLS_URL = "https://api.lols.bot/account"
+# `corte.sano` a False: la última consulta falló y un `Hit.none()` no es «limpio».
+corte = Cortacircuitos("lols.bot")
 
 
 async def check(user_id: int, session: aiohttp.ClientSession) -> Hit:
+    if corte.saltar():
+        return Hit.none()
     try:
         async with session.get(
             _LOLS_URL,
@@ -26,13 +31,17 @@ async def check(user_id: int, session: aiohttp.ClientSession) -> Hit:
             timeout=aiohttp.ClientTimeout(total=4),
         ) as resp:
             if resp.status != 200:
+                corte.fallo(f"HTTP {resp.status}")
                 return Hit.none()
             data = await resp.json(content_type=None)
     except Exception as exc:
         log.debug("lols.bot lookup user=%s falló: %s", user_id, exc)
+        corte.fallo(str(exc)[:120] or type(exc).__name__)
         return Hit.none()
     if not isinstance(data, dict):
+        corte.fallo("respuesta ilegible")
         return Hit.none()
+    corte.bien()
     # Defensivo ante distintos formatos posibles
     banned = data.get("banned") or data.get("is_banned") or False
     offenses = int(data.get("offenses", 0) or 0)

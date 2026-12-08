@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from . import fechas
 import asyncio
+import hashlib
 from types import SimpleNamespace
 import html as _h
 import logging
@@ -12,6 +13,7 @@ from collections import deque
 
 import aiohttp
 from telegram import (
+    ChatInviteLink,
     ChatMemberUpdated,
     MessageEntity,
     Update,
@@ -25,6 +27,7 @@ from . import bots_invitados
 from . import temas
 from . import antiraid
 from . import channel_reader
+from . import contenido_extra
 from . import desofuscar
 from . import destinos
 from . import link_reader
@@ -1078,6 +1081,49 @@ async def _bot_añadido(context: ContextTypes.DEFAULT_TYPE, db: DB, cfg: Config,
             pass
 
 
+# Consultas en marcha: asyncio solo guarda una referencia débil a cada tarea.
+_ADELANTADAS: set[asyncio.Task] = set()
+
+
+def _adelantar(coro) -> asyncio.Task:
+    """Lanza ya una consulta cuyo resultado se leerá más abajo (L72). Si falla, da None.
+
+    Nunca lanza: quien entra ya tiene el mute provisional, y una excepción que escapara
+    de `on_chat_member` lo dejaría mudo para siempre. Si el join acaba antes (ban por el
+    perfil), la consulta termina sola y nadie la lee.
+    """
+    async def _segura():
+        try:
+            return await coro
+        except Exception as exc:  # noqa: BLE001
+            log.warning("consulta adelantada: %s", exc, exc_info=True)
+            return None
+
+    tarea = asyncio.create_task(_segura())
+    _ADELANTADAS.add(tarea)
+    tarea.add_done_callback(_ADELANTADAS.discard)
+    return tarea
+
+
+def _via_de_entrada(cmu: ChatMemberUpdated) -> str:
+    """Por dónde ha entrado: `carpeta`, `enlace:<nombre o huella>`, `solicitud`, `añadido` o `directo`.
+
+    Solo se apunta, para medir si el spam llega por un enlace concreto; no decide nada
+    (hay test). Del enlace no se guarda la dirección: es una invitación que funciona.
+    """
+    enlace = getattr(cmu, "invite_link", None)
+    if getattr(cmu, "via_chat_folder_invite_link", None) is True:
+        return "carpeta"
+    if isinstance(enlace, ChatInviteLink):
+        return "enlace:" + ((enlace.name or "")[:32]
+                            or hashlib.sha256(enlace.invite_link.encode()).hexdigest()[:8])
+    if getattr(cmu, "via_join_request", None) is True:
+        return "solicitud"
+    if cmu.from_user is not None and cmu.from_user.id != cmu.new_chat_member.user.id:
+        return "añadido"
+    return "directo"
+
+
 async def on_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Detectar JOINs y BANS de usuarios al grupo."""
     cfg: Config = context.bot_data["cfg"]
@@ -1156,7 +1202,8 @@ async def on_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     # si el bot procesa el join con retraso, usar time.time() inflaría la rapidez
     # aparente del primer mensaje (falso positivo de jfm_delta, caso Yorscluni).
     join_epoch = cmu.date.timestamp() if cmu.date else None
-    db.record_join(cmu.chat.id, user.id, user.username, join_ts=join_epoch)
+    via = _via_de_entrada(cmu)
+    db.record_join(cmu.chat.id, user.id, user.username, join_ts=join_epoch, via=via)
     db.remember_username(user.username, user.id)
 
     # ¿Está entrando una avalancha? Todo lo demás en el bot razona persona a
@@ -1182,6 +1229,15 @@ async def on_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if user.is_bot and user.id != context.bot.id:
         await _bot_añadido(context, db, cfg, cmu, user)
         return
+
+    # lols y CAS se piden ya, mientras se lee el perfil, y se leen abajo en su sitio: el
+    # orden de decisión no cambia (L72). En fila, sus esperas se sumaban.
+    session: aiohttp.ClientSession = context.bot_data.get("http")
+    lols_tarea = cas_tarea = None
+    if cfg.lols_enabled and session is not None:
+        lols_tarea = _adelantar(lols_det.check(user.id, session))
+    if cfg.cas_enabled and session is not None:
+        cas_tarea = _adelantar(cas_det.check(user.id, session, db, cfg.cas_cache_ttl_seconds))
 
     # Trust score precalculado: si el user reentró tras salir, puede tener
     # historial alto. Lo usamos para saltar la verificación y para no
@@ -1226,13 +1282,13 @@ async def on_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             # Y cuánto había: una cuenta que entra vacía (bio=0 fotos=0 usuario=no)
             # y escribe horas después con todo puesto se armó dentro (L63).
             log.info(
-                "join user=%s chat=%s señales=%s canal=%s bio=%s fotos=%s usuario=%s",
+                "join user=%s chat=%s señales=%s canal=%s bio=%s fotos=%s usuario=%s via=%s",
                 user.id, cmu.chat.id, "sí" if sig_pre else "NO",
                 (sig_pre.personal_channel_title[:40]
                  if sig_pre and sig_pre.personal_channel_title else "-"),
                 len(sig_pre.bio or "") if sig_pre else "?",
                 sig_pre.photo_count if sig_pre else "?",
-                "sí" if user.username else "no",
+                "sí" if user.username else "no", via,
             )
         obvious_spam, obv_reasons = verification._is_obvious_spam_profile(
             sig_pre, user.username, user.first_name, user.last_name,
@@ -1384,10 +1440,9 @@ async def on_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 update=None,
             )
 
-    session: aiohttp.ClientSession = context.bot_data.get("http")
     # Lookup en lols.bot (complementario a CAS, gratis)
-    if cfg.lols_enabled and session is not None:
-        lols_hit = await lols_det.check(user.id, session)
+    if lols_tarea is not None:
+        lols_hit = await lols_tarea
         if lols_hit:
             # Veterano con trust muy alto + lols match = probable FP de lols.bot.
             # No autobaneamos: log + revisión humana via admin notif.
@@ -1417,8 +1472,8 @@ async def on_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 )
                 return
 
-    if cfg.cas_enabled and session is not None:
-        hit = await cas_det.check(user.id, session, db, cfg.cas_cache_ttl_seconds)
+    if cas_tarea is not None:
+        hit = await cas_tarea
         if hit:
             offenses = (hit.payload or {}).get("offenses", 0)
             if offenses >= cfg.cas_autoban_min and rejoin_trust >= 90:
@@ -1753,6 +1808,16 @@ async def on_service_message(update: Update, context: ContextTypes.DEFAULT_TYPE)
         log.debug("cleanservice fallo: %s", exc)
 
 
+def _con_contenido_extra(msg):
+    """`contenido_extra.completar`, sin poder tumbar la moderación del resto del mensaje."""
+    try:
+        return contenido_extra.completar(msg)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("contenido extra: no se pudo leer msg=%s: %s",
+                    getattr(msg, "message_id", "?"), exc, exc_info=True)
+        return msg, False
+
+
 async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     cfg: Config = context.bot_data["cfg"]
     db: DB = context.bot_data["db"]
@@ -1862,6 +1927,14 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             msg = story_reader.MensajeConTextoDeHistoria(msg, _cap, _ents)
             text_or_caption = _cap
             texto_ajeno = True
+    # ENCUESTA, LISTA DE TAREAS, LUGAR y la dirección de la VISTA PREVIA: van fuera de
+    # `text` y `caption`, y nadie los miraba (L71). Mismos detectores y umbrales.
+    # `text_or_caption` no cambia a propósito: una encuesta no cuenta como mensaje
+    # escrito (top semanal, último mensaje, aprendizaje).
+    msg_escrito = msg
+    msg, _de_formulario = _con_contenido_extra(msg)
+    if _de_formulario:
+        texto_ajeno = True
     # Una EDICIÓN re-escaneada (via on_edited_message) NO es un mensaje nuevo: no
     # debe contar para msg_count, antiflood ni topweekly (si no, editar varias veces
     # inflaría trust o dispararía un flood falso). Solo corremos los detectores sobre
@@ -1919,7 +1992,9 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     # «@admin» saltaba todos los detectores, así que «@admin 🔥 packs t.me/+XXXX» de una
     # cuenta nueva no se juzgaba. Con enlaces, otras menciones, reenvío, botones, otro
     # alfabeto o un texto largo, pasa por el pipeline entero como cualquier mensaje.
-    if (getattr(msg, "story", None) is None and admin_report.contains_admin_mention(msg)
+    # Una encuesta con «@admin» tampoco: se juzga como cualquier otra.
+    if (getattr(msg, "story", None) is None and not _de_formulario
+            and admin_report.contains_admin_mention(msg)
             and _aviso_admin_limpio(db, cfg, msg)):
         await admin_report.handle_admin_mention(context, db, msg)
         return
@@ -2054,7 +2129,8 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     hits.append(_sin_tumbar(lambda: _apply_money_guard(invscam_det.check(msg_txt, is_first_msg=is_first), _money_guard), "invscam"))
     # 3d-quint) Primer mensaje dominado por emojis sin texto real (captación
     # de atención típica de spam, ej. "🍭🍄🌟").
-    hits.append(_sin_tumbar(lambda: emoji_only_det.check(msg, is_first_msg=is_first), "emoji_only"))
+    # Sobre lo que escribió la persona: en una encuesta, las opciones «👍 / 👎» son normales.
+    hits.append(_sin_tumbar(lambda: emoji_only_det.check(msg_escrito, is_first_msg=is_first), "emoji_only"))
     # 3d-cinq) El MISMO texto, a la vez, en varios de nuestros grupos. Aprovecha la
     # federación: quien modera un solo grupo no puede ver esto. No mira el
     # contenido, así que caza campañas cuyo vocabulario las listas todavía no
@@ -2140,27 +2216,44 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                 if len(_cache) >= _LOLS_CACHE_MAX:      # todas frescas: fuera la mitad más vieja
                     for _k, _ in sorted(_cache.items(), key=lambda kv: kv[1][0])[: len(_cache) // 2]:
                         _cache.pop(_k, None)
-            if cfg.lols_enabled:
+
+            async def _mirar_lols():
                 _cached = _cache.get(user.id)
-                if _cached is None or _ahora - _cached[0] > 3600:
-                    try:
-                        _h = await lols_det.check(user.id, _sess)
-                        _cache[user.id] = (_ahora, bool(_h), _h)
-                    except Exception as exc:  # noqa: BLE001
-                        log.debug("lols en primer mensaje falló user=%s: %s", user.id, exc)
-                        _cache[user.id] = (_ahora, False, None)
-                    _cached = _cache.get(user.id)
-                if _cached and _cached[1] and _cached[2]:
-                    log.info("lols_match en primer mensaje user=%s chat=%s", user.id, chat_id)
-                    hits.append(_cached[2])
-            if cfg.cas_enabled:
+                if _cached is not None and _ahora - _cached[0] <= 3600:
+                    return _cached[2]
                 try:
-                    _c = await cas_det.check(user.id, _sess, db, cfg.cas_cache_ttl_seconds)
-                    if _c:
-                        log.info("cas_match en primer mensaje user=%s chat=%s", user.id, chat_id)
-                        hits.append(_c)
+                    _hit = await lols_det.check(user.id, _sess)
+                except Exception as exc:  # noqa: BLE001
+                    log.debug("lols en primer mensaje falló user=%s: %s", user.id, exc)
+                    return None
+                # Sin respuesta no se recuerda nada: quedaba una hora como «limpio» (L72).
+                if _hit or lols_det.corte.sano:
+                    _cache[user.id] = (_ahora, bool(_hit), _hit)
+                return _hit
+
+            async def _mirar_cas():
+                try:
+                    return await cas_det.check(user.id, _sess, db, cfg.cas_cache_ttl_seconds)
                 except Exception as exc:  # noqa: BLE001
                     log.debug("CAS en primer mensaje falló user=%s: %s", user.id, exc)
+                    return None
+
+            async def _nada():
+                return None
+
+            # A la vez, y el perfil que se mira justo debajo también (`_senales` lo
+            # recuerda): se espera a la más lenta, no a la suma de las tres (L72).
+            _fila = db.get_seen(chat_id, user.id)
+            _lols, _cas, _ = await asyncio.gather(
+                _mirar_lols() if cfg.lols_enabled else _nada(),
+                _mirar_cas() if cfg.cas_enabled else _nada(),
+                _senales() if _fila is not None and _fila["join_ts"] is not None else _nada())
+            if _lols:
+                log.info("lols_match en primer mensaje user=%s chat=%s", user.id, chat_id)
+                hits.append(_lols)
+            if _cas:
+                log.info("cas_match en primer mensaje user=%s chat=%s", user.id, chat_id)
+                hits.append(_cas)
 
     # 3d bis) EL PERFIL en el primer mensaje, no solo el texto.
     #
@@ -2304,9 +2397,11 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     if not real:
         # Nada que castigar: si quien escribe está asentado, su mensaje enseña al
         # clasificador cómo se habla en este grupo. Ver `autoaprendizaje`.
-        autoaprendizaje.guardar_ham_si_procede(
-            db, chat_id, user.id, text, _trust_score_cached(context, db, chat_id, user.id),
-            reenviado=bool(getattr(msg, "forward_origin", None)))
+        # El texto de una historia o de una encuesta no: no es cómo se habla aquí.
+        if not texto_ajeno:
+            autoaprendizaje.guardar_ham_si_procede(
+                db, chat_id, user.id, text, _trust_score_cached(context, db, chat_id, user.id),
+                reenviado=bool(getattr(msg, "forward_origin", None)))
         await _soltar_aviso_imagen(context, db, cfg, msg, user, _aviso_imagen)
         await errata_mencion.sugerir(context, db, cfg, msg, _erratas)
         if is_edit:
@@ -2441,8 +2536,9 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     # de tener clave de API. Ver `_perdon_por_contenido_limpio`.
     if decision.action in ("ban", "kick", "mute") and not any(
             h.rule in HARD_RULES_BAN for h in real):
+        # Se perdona por el texto que ESCRIBIÓ la persona; el de una encuesta no avala.
         _motivo_perdon = await _perdon_por_contenido_limpio(
-            context, db, cfg, msg, msg_txt, user, real)
+            context, db, cfg, msg, (msg_escrito if _de_formulario else msg_txt), user, real)
         if _motivo_perdon:
             log.info("acción %s ANULADA sobre user=%s: %s (reglas=%s)",
                      decision.action, user.id, _motivo_perdon, [h.rule for h in real])
@@ -3302,6 +3398,7 @@ async def _moderate_channel_message(context, db, cfg, msg) -> None:
         await _ensure_chat_registered(context, db, msg.chat)
     if not _se_modera(db, cfg, msg.chat_id):
         return
+    msg, _ = _con_contenido_extra(msg)
     hits = [
         buttons_det.check(msg),
         url_det.check(msg, cfg.url_blocklist, is_first_msg=True, fichados=destinos.fichados(db)),

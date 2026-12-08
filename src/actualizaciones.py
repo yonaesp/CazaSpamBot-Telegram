@@ -6,6 +6,11 @@ consulta anónima a api.github.com, sin nada del bot ni de los grupos) y, si es 
 que la que corre, se avisa por privado, en silencio y una sola vez por versión. Se apaga
 con el botón del propio aviso, con /alertas o con UPDATE_CHECK=false.
 
+En esa misma comprobación se descarga, como mucho una vez al día, un fichero mínimo que
+lleva cada versión (`update-check.json`). GitHub cuenta las descargas de sus ficheros, y
+ese número dice más o menos cuántas copias hay en marcha (L70). No se manda nada: ni id,
+ni grupos, ni quién la lleva. Si se apaga la comprobación, tampoco se descarga.
+
 Instalar no lo hace el bot: no puede (ni debe) tocar su propio contenedor. Lo hace
 `update.sh` en el servidor, a mano o cada noche con `./update.sh --auto`. Antes de
 reiniciar deja `data/update-pending.json` con la versión de origen y la de destino; el
@@ -19,6 +24,7 @@ import logging
 import os
 import re
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import aiohttp
@@ -32,6 +38,8 @@ from .version import __version__
 log = logging.getLogger("antispam.actualizaciones")
 
 PREF_AVISADA = "_version_avisada"
+PREF_CONTADA = "_copia_contada"
+FICHERO_CONTADOR = "update-check.json"
 PENDIENTE = Path("/app/data/update-pending.json")
 # Un pendiente más viejo es de una actualización que no llegó a reiniciar el bot.
 PENDIENTE_MAX_S = 6 * 3600
@@ -74,7 +82,37 @@ async def ultima_version(session: aiohttp.ClientSession, url: str) -> dict | Non
     tag = datos.get("tag_name") if isinstance(datos, dict) else None
     if not version_tupla(tag) or datos.get("draft") or datos.get("prerelease"):
         return None
-    return {"tag": tag, "url": datos.get("html_url") or ""}
+    return {"tag": tag, "url": datos.get("html_url") or "", "contador": _url_contador(datos)}
+
+
+def _url_contador(datos: dict) -> str | None:
+    """Enlace de descarga de `update-check.json` en esa versión, o None si no lo lleva."""
+    for fichero in datos.get("assets") or []:
+        if isinstance(fichero, dict) and fichero.get("name") == FICHERO_CONTADOR:
+            url = str(fichero.get("browser_download_url") or "")
+            return url if url.startswith("https://github.com/") else None
+    return None
+
+
+async def contar_copia(session: aiohttp.ClientSession, db, url: str | None) -> bool:
+    """Descarga el fichero contador, una vez por día (UTC) aunque el bot se reinicie.
+
+    Solo suma uno en el contador público de GitHub. Si falla no se reintenta hasta la
+    siguiente comprobación: es una estimación y no merece insistir ni un aviso."""
+    hoy = datetime.now(timezone.utc).date().isoformat()
+    if not url or db.get_text_pref(PREF_CONTADA) == hoy:
+        return False
+    try:
+        async with session.get(url, headers={"User-Agent": f"CazaSpamBot/{__version__}"},
+                               timeout=_TIMEOUT) as r:
+            if r.status != 200:
+                log.info("actualizaciones: el contador de copias respondió %s", r.status)
+                return False
+    except (aiohttp.ClientError, TimeoutError) as exc:
+        log.info("actualizaciones: no se pudo descargar el contador de copias: %s", exc)
+        return False
+    db.set_text_pref(PREF_CONTADA, hoy)
+    return True
 
 
 async def comprobar_job(context) -> None:
@@ -89,6 +127,8 @@ async def comprobar_job(context) -> None:
     if session is None or not cfg.admin_notify_chat_id or not actual:
         return
     ultima = await ultima_version(session, api_ultima())
+    if ultima:
+        await contar_copia(session, db, ultima.get("contador"))
     if not ultima or version_tupla(ultima["tag"]) <= actual:
         return
     if db.get_text_pref(PREF_AVISADA) == ultima["tag"]:

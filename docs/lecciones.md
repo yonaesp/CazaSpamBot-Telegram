@@ -75,6 +75,9 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L67](#l67) · Un meme de bienvenida: sin @ ni foto no es «cuenta sospechosa»
 - [L68](#l68) · El casino de MrBeast: una foto torcida de una pantalla y un timo sin ancla
 - [L69](#l69) · La prisa de hace 46 días: `jfm_*` medía siempre el primer mensaje
+- [L70](#l70) · «¿Sabemos si la gente está usando el bot?»: contar copias sin recoger nada
+- [L71](#l71) · Lo que va fuera de `text` y `caption`: encuestas, listas, lugares y vista previa
+- [L72](#l72) · Una lista externa caída frenaba a todo el bot, y una prueba que no probaba nada
 
 ---
 
@@ -1858,3 +1861,72 @@ mensaje multiplicaría por tres las coincidencias por azar.
 
 **La regla.** Una señal de tiempo se mide sobre el mensaje que se juzga. Tests:
 `tests/test_prisa_de_este_mensaje_l69.py`.
+
+<a id="l70"></a>
+## L70 · «¿Sabemos si la gente está usando el bot?»: contar copias sin recoger nada
+
+**La pregunta (8-dic-2026).** No había forma de saberlo: las estrellas y los issues no lo dicen, y los
+clones son casi todos robots que rastrean GitHub.
+
+**Lo que se eligió.** Cada versión publicada lleva un fichero `update-check.json`. La comprobación diaria de versiones
+(`actualizaciones.comprobar_job`) lo descarga como mucho una vez por día UTC, y GitHub suma su `download_count`. Copias en
+marcha ≈ lo que sube entre dos lecturas, partido por los días. Una es la nuestra. No hay servidor propio ni id, y el bot
+no manda nada: es una descarga más. `UPDATE_CHECK=false` apaga las dos cosas, y README, SECURITY y `.env.example` lo dicen.
+
+**Cuidados.** La dirección se acepta solo si empieza por `https://github.com/`. Solo cuentan las copias con la v1.7.0 o
+más. Si una versión sale sin el fichero, ese tramo no se cuenta y no falla nada.
+
+**El tráfico.** GitHub guarda 14 días y el script se pasaba a mano. Ahora lo pasa `cazaspam-trafico.timer` cada lunes, y
+avisa si falla. `traffic_log.py` guarda además estrellas, forks y descargas del fichero (`totals`). Un histórico corrupto
+se aparta en vez de pisarse. Tests: `tests/test_traffic_log.py` y `tests/test_actualizaciones.py`.
+
+<a id="l71"></a>
+## L71 · Lo que va fuera de `text` y `caption`: encuestas, listas, lugares y vista previa
+
+**El hueco (4-dic-2026, buscando mejoras).** Todos los detectores leen `msg.text or msg.caption`. Una encuesta lleva su
+texto en `poll`, una lista de tareas en `checklist` y un lugar en `venue`: llegaban vacíos. Y `link_preview_options.url`
+puede apuntar a algo que no está escrito. No había ningún caso en los datos: es preventivo.
+
+**El arreglo.** `contenido_extra.completar(msg)` envuelve el mensaje, igual que con las historias, y siguen los mismos
+detectores y umbrales. Tres cosas que no eran obvias:
+- **Telegram no marca los enlaces de la pregunta ni de las opciones** (ahí solo admite emojis propios), y los detectores
+  de enlaces solo miran entidades. Se añaden a mano, con la posición en UTF-16.
+- **«@admin» en una encuesta** habría contado como mencionar a alguien de fuera: 130 en un primer mensaje. Se quita, y
+  tampoco sirve para saltarse los detectores.
+- **Un sitio del mapa** trae el nombre en el alfabeto de su país: compartir la torre de Tokio no es escribir en japonés.
+  Con id de Google o Foursquare solo se lee si lleva un enlace o una mención.
+
+**Lo que no cuenta como escrito por la persona**: ni el top semanal, ni el último mensaje, ni el aprendizaje, ni el perdón
+por contenido limpio, ni la regla de «solo emojis» (las opciones «👍 / 👎» son normales). De paso se vio que el pie de una
+historia ajena sí podía entrar como muestra legítima del autoaprendizaje: ya no.
+
+**Lo que no cubre.** La opción que otra persona añade a una encuesta abierta llega como mensaje de servicio y no se juzga.
+En los bots miembros tampoco se mira. Tests: `tests/test_contenido_extra_l71.py` y cinco escenas en `scripts/simular.py`.
+
+<a id="l72"></a>
+## L72 · Una lista externa caída frenaba a todo el bot, y una prueba que no probaba nada
+
+**El problema.** PTB procesa los updates de uno en uno. Al entrar y en el primer mensaje se pedían en fila el perfil,
+lols.bot (tope de 4 s) y CAS (5 s). Contestan en 0,06 s, pero con las dos caídas cada persona costaba 9 s, y los demás
+esperaban detrás.
+
+**El arreglo.**
+- `cortacircuitos.Cortacircuitos`: a los 3 fallos seguidos no se pregunta en 5 min, y después basta un fallo para otra
+  pausa. Traza al cortar y al volver, con cuántas consultas se saltaron. Saltar es «no se sabe»: no se guarda en
+  `cas_cache` (L65). Una clave rechazada no es una caída. `cas_vigia` usa `consultar` y prueba siempre de verdad.
+- Las tres consultas salen a la vez y se leen en el mismo orden de antes. En el join, `_adelantar` nunca lanza: una
+  excepción ahí dejaría a la persona con el mute provisional para siempre.
+- Dos «limpio» falsos que aparecieron al hacerlo: un fallo de lols quedaba una hora en caché como limpio, y `/scanuser`
+  decía «limpio» sin respuesta. Los dos miran ahora `lols_bot.corte.sano`.
+
+**Por dónde entra cada uno.** `seen_users.join_via` y `via=` en la línea `join user=…`: `carpeta`, `enlace:<nombre o
+huella>`, `solicitud`, `añadido` o `directo`. Solo se apunta (test con `ast`). Va en una columna y no en el registro de
+bans porque para medir hace falta también la gente normal. Del enlace se guarda una huella: la dirección es una invitación
+que funciona. Falta medir en enero si el spam se agrupa por enlace.
+
+**La prueba que no probaba nada.** La primera escena de «se piden a la vez» esperaba a que llegaran las tres consultas y
+miraba si habían llegado. Pasaba igual pidiéndolas en fila: la primera se cansaba de esperar, y al final llegaban todas. Se
+vio al estropear el código a propósito. Ahora cuenta como fallo que alguna se canse.
+
+**La regla.** Una prueba de concurrencia se da por buena cuando falla con el código en fila. Tests:
+`tests/test_resistencia_l72.py` y la escena «Listas externas» de `scripts/simular.py`.

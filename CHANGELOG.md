@@ -5,6 +5,20 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
+## Sin publicar · 2026-12-08 · Encuestas y vistas previas, listas caídas y un contador de copias
+
+- El bot lee el texto de las encuestas, las listas de tareas y los lugares, y la dirección de la vista previa cuando no
+  está escrita en el mensaje. Lo juzgan las mismas reglas de siempre. Publicar una encuesta no cuenta como sospechoso.
+- Si lols.bot o CAS no contestan tres veces seguidas, el bot deja de preguntarles cinco minutos. Antes, cada entrada y
+  cada primer mensaje esperaban varios segundos. Quien no se pudo consultar no queda como limpio.
+- Al entrar y en el primer mensaje, las dos listas y el perfil se consultan a la vez.
+- `/scanuser` ya no dice que alguien está limpio en lols.bot si lols.bot no ha contestado.
+- El bot apunta por dónde entra cada persona: un enlace, una carpeta, una solicitud, añadida por otra o directa. No
+  decide nada con ese dato y no guarda la dirección del enlace.
+- La comprobación diaria de versiones descarga además un fichero pequeño de la última versión. GitHub cuenta esas
+  descargas, y así se sabe más o menos cuántas copias del bot hay en marcha. No se envía ningún dato tuyo ni de tus
+  grupos. Con `UPDATE_CHECK=false` no se hace ninguna de las dos cosas.
+
 ## v1.6.0 · 2026-11-29 · La foto de una pantalla, el timo del casino y dos señales de forma más justas
 
 - El bot lee mejor la foto que alguien hace con el móvil a una pantalla. Si la primera lectura no dice nada, la vuelve a

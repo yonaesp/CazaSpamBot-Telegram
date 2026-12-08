@@ -9,7 +9,7 @@
 [![python-telegram-bot](https://img.shields.io/badge/PTB-22.8-26A5E4?logo=telegram&logoColor=white)](https://python-telegram-bot.org/)
 [![Telethon](https://img.shields.io/badge/Telethon-1.44-blueviolet)](https://docs.telethon.dev/)
 [![Idiomas](https://img.shields.io/badge/idiomas-es%20%7C%20en%20%7C%20a%C3%B1ade%20el%20tuyo-orange)](src/locales/README.md)
-[![Tests](https://img.shields.io/badge/tests-2309%20passing-success)](#tests)
+[![Tests](https://img.shields.io/badge/tests-2364%20passing-success)](#tests)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 🌍 [**English**](README.md) · **Español**
@@ -119,7 +119,7 @@ La cuenta **no se delata**: leer una historia o un canal no cuenta como visualiz
 | `photos_batch` 🔑 | Varias fotos de perfil subidas en minutos: cuenta montada |
 | `cas` · `lols_bot` | Spammers fichados en las listas mundiales |
 
-Y además: perfil evidente de spam (nombre entero en otro alfabeto, letras disfrazadas con homoglifos), lo aprendido de tus `/spam`, el texto de las imágenes y las historias, y el antiflood por persona.
+Y además: perfil evidente de spam (nombre entero en otro alfabeto, letras disfrazadas con homoglifos), lo aprendido de tus `/spam`, el texto de las imágenes, las historias y las encuestas, y el antiflood por persona.
 </details>
 
 ---
@@ -400,7 +400,7 @@ Es lo que más se esfuerza en evitar. Quien tiene historial en el grupo está pr
 Un captcha solo frena a los bots tontos al entrar. Aquí la verificación es opcional y viene apagada, porque el spam de hoy la supera y luego escribe con calma. Lo importante es mirar quién es y qué publica, también días después.
 
 **¿Mis datos salen del servidor?**
-No. El aprendizaje y el OCR son locales. Fuera de Telegram, lo único que sale son las consultas a las listas CAS y lols.bot (con el id del usuario), una consulta diaria a GitHub para saber si hay versión nueva (anónima; se apaga con el botón del propio aviso, con `/alertas` o con `UPDATE_CHECK=false`) y, si los activas, los reportes a Telegram.
+No. El aprendizaje y el OCR son locales. Fuera de Telegram, lo único que sale son las consultas a las listas CAS y lols.bot (con el id del usuario), una consulta diaria a GitHub para saber si hay versión nueva (anónima; se apaga con el botón del propio aviso, con `/alertas` o con `UPDATE_CHECK=false`) y, si los activas, los reportes a Telegram. La consulta diaria descarga además un fichero mínimo de la última versión: GitHub cuenta las descargas, y así se sabe más o menos cuántas copias hay en marcha. No manda nada tuyo ni de tus grupos, y se apaga con la propia consulta.
 
 **¿Es gratis? ¿Funciona en otros idiomas?**
 Sí, gratis y de código abierto (GPL-3.0). La detección no depende del idioma del grupo, la interfaz viene en español e inglés, y añadir un idioma es un archivo JSON ([guía para traductores](src/locales/README.md)).
@@ -425,7 +425,7 @@ Contarnos que baneó a alguien legítimo vale tanto como el código: [CONTRIBUTI
 ## 🧪 Tests
 
 ```bash
-.venv/bin/python -m pytest tests/ -q     # 2309 tests
+.venv/bin/python -m pytest tests/ -q     # 2364 tests
 ```
 
 Cada detector tiene tests de lo que debe cazar **y de lo que no**, con casos reales. Un falso positivo es peor que un falso negativo.

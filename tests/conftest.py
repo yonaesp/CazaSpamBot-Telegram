@@ -31,6 +31,15 @@ def tmp_db(tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _reset_cortacircuitos():
+    """Los de lols.bot y CAS son globales: tres fallos simulados no pueden apagar el test siguiente."""
+    yield
+    from src.detectors import cas, lols_bot
+    cas.corte.reiniciar()
+    lols_bot.corte.reiniciar()
+
+
+@pytest.fixture(autouse=True)
 def _reset_i18n():
     """El idioma de i18n es global; tras cada test se resetea a 'es' para aislarlos."""
     yield

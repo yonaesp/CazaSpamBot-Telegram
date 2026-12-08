@@ -14,6 +14,7 @@ from typing import Any
 
 import aiohttp
 
+from ..cortacircuitos import Cortacircuitos
 from ..i18n import t
 from . import Hit
 
@@ -30,6 +31,9 @@ _LOG_CADA_S = 1800
 _ultimo_log: dict[str, float] = {}
 # Lo que lee `cas_vigia`: cuántas consultas ha rechazado CAS desde el arranque y por qué.
 estado: dict[str, Any] = {"rechazos": 0, "motivo": ""}
+
+# Solo lo mira `check`: `cas_vigia` llama a `consultar` y prueba siempre de verdad.
+corte = Cortacircuitos("CAS")
 
 OK = "ok"                        # CAS contestó: `offenses` vale (0 = no está)
 RECHAZADA = "rechazada"          # falta la clave o no vale
@@ -63,7 +67,7 @@ async def consultar(user_id: int, session: aiohttp.ClientSession) -> tuple[str, 
             status = resp.status
             data = await resp.json(content_type=None)
     except Exception as exc:  # noqa: BLE001 - red, tiempo agotado o JSON roto
-        return SIN_RESPUESTA, 0, str(exc).replace(k, "***")[:200]
+        return SIN_RESPUESTA, 0, str(exc).replace(k, "***")[:200] or type(exc).__name__
     if not isinstance(data, dict):
         return SIN_RESPUESTA, 0, f"respuesta ilegible (HTTP {status})"
     if data.get("ok"):
@@ -100,7 +104,13 @@ async def check(
         return Hit.none()
     if not clave():  # la clave es opcional: sin ella no se consulta (lo cuenta `cas_vigia`)
         return Hit.none()
+    if corte.saltar():  # no se sabe: ni limpio ni guardado (L65)
+        return Hit.none()
     resultado, offenses, motivo = await consultar(user_id, session)
+    if resultado == SIN_RESPUESTA:
+        corte.fallo(motivo)
+    else:
+        corte.bien()
     if resultado == RECHAZADA:
         estado["rechazos"] += 1
         estado["motivo"] = motivo

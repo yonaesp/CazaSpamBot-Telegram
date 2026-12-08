@@ -9,7 +9,7 @@
 [![python-telegram-bot](https://img.shields.io/badge/PTB-22.8-26A5E4?logo=telegram&logoColor=white)](https://python-telegram-bot.org/)
 [![Telethon](https://img.shields.io/badge/Telethon-1.44-blueviolet)](https://docs.telethon.dev/)
 [![Languages](https://img.shields.io/badge/languages-es%20%7C%20en%20%7C%20add%20yours-orange)](src/locales/README.md)
-[![Tests](https://img.shields.io/badge/tests-2309%20passing-success)](#tests)
+[![Tests](https://img.shields.io/badge/tests-2364%20passing-success)](#tests)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 🌍 **English** · [**Español**](README.es.md)
@@ -119,7 +119,7 @@ The account **doesn't give itself away**: reading a story or a channel doesn't c
 | `photos_batch` 🔑 | Several profile photos uploaded within minutes: a built account |
 | `cas` · `lols_bot` | Spammers flagged on the worldwide lists |
 
-Plus: obvious spam profiles (a full name in another alphabet, letters disguised with homoglyphs), what it learned from your `/spam`, the text inside images and stories, and per-user antiflood.
+Plus: obvious spam profiles (a full name in another alphabet, letters disguised with homoglyphs), what it learned from your `/spam`, the text inside images, stories and polls, and per-user antiflood.
 
 </details>
 
@@ -401,7 +401,7 @@ That's what it tries hardest to avoid. Members with history in the group are pro
 A captcha only stops dumb bots at the door. Here verification is optional and ships off, because today's spam gets past it and then posts at leisure. What matters is looking at who they are and what they post, days later too.
 
 **Does my data leave my server?**
-No. Learning and OCR run locally. Outside Telegram, the only things that go out are lookups to the CAS and lols.bot lists (with the user's id), a daily check on GitHub for new versions (anonymous; the button on the notice, `/alertas` or `UPDATE_CHECK=false` turn it off) and, if you turn them on, reports to Telegram.
+No. Learning and OCR run locally. Outside Telegram, the only things that go out are lookups to the CAS and lols.bot lists (with the user's id), a daily check on GitHub for new versions (anonymous; the button on the notice, `/alertas` or `UPDATE_CHECK=false` turn it off) and, if you turn them on, reports to Telegram. The daily check also downloads a tiny file from the latest release: GitHub counts downloads, and that gives a rough idea of how many copies are running. It sends nothing about you or your groups, and it stops when you turn the check off.
 
 **Is it free? Does it work in other languages?**
 Yes, free and open source (GPL-3.0). Detection doesn't depend on the group's language, the interface ships in Spanish and English, and adding a language is one JSON file ([translator guide](src/locales/README.md)).
@@ -426,7 +426,7 @@ Telling us about a legitimate member it banned is as useful as code: [CONTRIBUTI
 ## 🧪 Tests
 
 ```bash
-.venv/bin/python -m pytest tests/ -q     # 2309 tests
+.venv/bin/python -m pytest tests/ -q     # 2364 tests
 ```
 
 Every detector has tests for what it must catch **and what it must not**, built from real cases. A false positive is worse than a false negative.

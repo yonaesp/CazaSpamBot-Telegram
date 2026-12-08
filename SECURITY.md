@@ -24,4 +24,4 @@ The bot's code, `update.sh`, the `Dockerfile` and the compose files. Vulnerabili
 
 - It runs without root, as a uid nobody owns on your machine.
 - Secrets live only in `.env` (permissions `600`, outside git), and the secondary account's session is never committed.
-- Nothing about your groups leaves your server except the spammer list lookups (CAS and lols.bot), the reports to Telegram if you turn them on, an anonymous daily check for new versions on GitHub (`UPDATE_CHECK=false` turns it off) and, only if you set it up, what goes to the optional AI second opinion (`LLM_VETO`, off by default).
+- Nothing about your groups leaves your server except the spammer list lookups (CAS and lols.bot), the reports to Telegram if you turn them on, an anonymous daily check for new versions on GitHub, which also downloads a tiny file so GitHub's download counter shows roughly how many copies are running (`UPDATE_CHECK=false` turns both off) and, only if you set it up, what goes to the optional AI second opinion (`LLM_VETO`, off by default).

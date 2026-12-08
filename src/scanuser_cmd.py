@@ -109,7 +109,9 @@ async def _listas_externas(context, cfg: Config, user_id: int) -> list[str]:
     if cfg.lols_enabled:
         try:
             hit = await lols_det.check(user_id, session)
-            lineas.append(t("scanuser.lols_hit") if hit else t("scanuser.lols_clean"))
+            # Sin respuesta, `check` tampoco encuentra nada: eso no es «limpio».
+            limpio = t("scanuser.lols_clean") if lols_det.corte.sano else t("scanuser.lols_error")
+            lineas.append(t("scanuser.lols_hit") if hit else limpio)
         except Exception:  # noqa: BLE001
             lineas.append(t("scanuser.lols_error"))
     return lineas

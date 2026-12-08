@@ -45,6 +45,7 @@ from .detectors import bio_spam as bio_spam_det
 from .detectors import unicode_script as script_det
 from .detectors import url_blocklist as url_det
 from .i18n import t
+from . import contenido_extra
 from . import desofuscar
 from . import story_reader
 
@@ -355,6 +356,9 @@ async def _responder_scan(context, msg, target, cfg: Config, db: DB) -> None:
         if leido is not None:
             texto, ents = leido
             target = story_reader.MensajeConTextoDeHistoria(target, texto, ents)
+    # Encuesta, lista, lugar y vista previa: lo mismo que juzga la moderación (L71).
+    escrito = target
+    target, _ = contenido_extra.completar(target)
     _limpio, _trucos = desofuscar.para_detectores(target)
     hits = [
         script_det.check(target.text or target.caption, is_first_msgs=True,
@@ -378,7 +382,7 @@ async def _responder_scan(context, msg, target, cfg: Config, db: DB) -> None:
         # Faltaba: el /scan no corría investment_scam, así que un testimonio de
         # estafa salía como «no se detectaría» aunque el bot sí lo cazara.
         invscam_det.check(_limpio, is_first_msg=True),
-        emoji_det.check(target, is_first_msg=True),
+        emoji_det.check(escrito, is_first_msg=True),
         offplat_det.check(_limpio, is_first_msg=True),
         fwd_det.check(target, is_first_msg=True, seconds_since_first_seen=0.0),
     ]

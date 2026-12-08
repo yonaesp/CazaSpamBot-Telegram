@@ -181,6 +181,14 @@ def _entidades(texto):
     return ents
 
 
+def _encuesta(pregunta, *opciones):
+    return {"poll": {"id": "1", "question": pregunta, "total_voter_count": 0, "is_closed": False,
+                     "is_anonymous": True, "type": "regular", "allows_multiple_answers": False,
+                     "allows_revoting": False, "members_only": False,
+                     "options": [{"text": o, "voter_count": 0, "persistent_id": str(i)}
+                                 for i, o in enumerate(opciones)]}}
+
+
 def _usuario(u):
     d = {"id": u["id"], "is_bot": False, "first_name": u["nombre"], "language_code": "es"}
     if u.get("username"):
@@ -331,7 +339,21 @@ async def escenas(s: Sim) -> None:
     await s.escena("El mismo sticker a los 6 segundos de entrar (prisa + adjunto)", c1, _nuevo(33, "Joka", "huibb"),
                    [(0.1, sticker)], "ban")
 
+    # El texto que va fuera de `text` y `caption` (L71): mismos detectores, mismos umbrales.
+    await s.escena("Anuncio escrito como encuesta", c1, _nuevo(34, "Sonia Vera"), [
+        (25, _encuesta("🔥 Packs gratis, entra ya: t.me/+Ab3dEfGhIjk", "Entrar", "Ver más"))], "ban")
+    await s.escena("Oferta de trabajo falsa escrita como encuesta", c2, _nuevo(35, "Raúl Cano"), [
+        (25, _encuesta("Busco 5 personas serias, se gana entre 200 y 300 euros al día desde el móvil",
+                       "Me interesa, escribidme por privado", "No"))], "kick")
+    await s.escena("Enlace que solo está en la vista previa", c3, _nuevo(36, "Olga Prats"), [
+        (25, {"text": "mirad esto", "link_preview_options": {"url": "https://t.me/+Ab3dEfGhIjk"}})], "ban")
+    await s.escena("Persona normal: su primer mensaje es una encuesta", c4, _nuevo(37, "Luis Mora", "luismora"), [
+        (25, _encuesta("¿Cuánto os costó el portátil?", "Menos de 500€", "Entre 500€ y 1000€", "Más de 1000€"))], None)
+    await s.escena("Persona normal: encuesta de emojis y otra con @admin", c4, _nuevo(38, "Nuria Gil", "nuriag"), [
+        (25, _encuesta("👍 o 👎", "👍👍👍", "👎👎👎")), (9, _encuesta("@admin ¿cambiamos las reglas?", "Sí", "No"))], None)
+
     await escenas_posts(s, c3)
+    await escenas_listas(s, c4)
 
     # Ban manual de otro admin y los botones del aviso (L47).
     from src import handlers
@@ -435,6 +457,83 @@ async def escenas_posts(s: Sim, cid: int) -> None:
     finally:
         user_signals.fetch, posts_reader.leer, rl._ESPERA_JOIN_S = fetch_real, leer_real, espera_real
         s.app.bot_data["reporter"] = reporter_real
+
+
+async def escenas_listas(s: Sim, cid: int) -> None:
+    """lols, CAS y el perfil se piden a la vez, y una lista caída no frena al resto (L72)."""
+    from src import user_signals
+    from src.detectors import lols_bot
+    bd = s.app.bot_data
+    real = (user_signals.fetch, bd["reporter"], bd["http"], os.environ.get("CAS_API_KEY"))
+    llegados: set[str] = set()
+    juntos = [asyncio.Event()]
+    en_fila: list[str] = []
+
+    async def encuentro(quien):
+        """Nadie contesta hasta que han preguntado los tres. En fila, el primero se cansa de
+        esperar y se apunta: que al final lleguen los tres no prueba nada."""
+        llegados.add(quien)
+        if len(llegados) == 3:
+            juntos[0].set()
+        try:
+            await asyncio.wait_for(juntos[0].wait(), 2)
+        except asyncio.TimeoutError:
+            en_fila.append(quien)
+
+    class RespLenta(_Resp):
+        def __init__(self, quien, data):
+            super().__init__(data)
+            self.quien = quien
+
+        async def __aenter__(self):
+            await encuentro(self.quien)
+            return self
+
+    class SesionLenta(SesionHttp):
+        def get(self, url, **k):
+            return RespLenta("cas" if "cas" in url else "lols", super().get(url, **k)._d)
+
+    class LolsCaido(SesionHttp):
+        preguntas = 0
+
+        def get(self, url, **k):
+            if "lols" in url:
+                LolsCaido.preguntas += 1
+                raise OSError("simulación: lols caído")
+            return super().get(url, **k)
+
+    async def fetch(client, user_id, **kw):
+        await encuentro("perfil")
+        return user_signals.UserSignals(user_id=user_id, photo_count=1, entidad=object())
+
+    print("\n== Listas externas: a la vez, y con lols caído ==")
+    os.environ["CAS_API_KEY"] = "simulacion"
+    user_signals.fetch, bd["http"] = fetch, SesionLenta()
+    bd["reporter"] = types.SimpleNamespace(get_client=lambda: object(), is_ready=lambda: False)
+    try:
+        u = _nuevo(60, "Teresa Lago", "teresalago")
+        await s.entra(cid, u)
+        _comprueba(s, "al entrar, lols, CAS y el perfil se piden a la vez", juntos[0].is_set() and not en_fila)
+        with s.db._cur() as c:
+            c.execute("DELETE FROM cas_cache WHERE user_id=?", (u["id"],))
+        llegados.clear()
+        en_fila.clear()
+        juntos[0] = asyncio.Event()
+        avanza(20)
+        await s.escribe(cid, u, "hola, ¿alguien usa Windows 11 en un portátil viejo?")
+        _comprueba(s, "y en el primer mensaje también", juntos[0].is_set() and not en_fila)
+        bd["reporter"], bd["http"] = real[1], LolsCaido()
+        for i in range(61, 67):
+            await s.entra(cid, _nuevo(i, f"Vecina {i}", f"vecina{i}"))
+        _comprueba(s, f"con lols caído entran 6 y se le pregunta {LolsCaido.preguntas} veces (se esperaban 3)",
+                   LolsCaido.preguntas == 3)
+    finally:
+        user_signals.fetch, bd["reporter"], bd["http"] = real[:3]
+        if real[3] is None:
+            os.environ.pop("CAS_API_KEY", None)
+        else:
+            os.environ["CAS_API_KEY"] = real[3]
+        lols_bot.corte.reiniciar()
 
 
 def _comprueba(s: Sim, que: str, ok: bool) -> None:
