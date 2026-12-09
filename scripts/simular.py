@@ -68,6 +68,7 @@ def avanza(minutos: float) -> None:
 
 # --- Telegram de mentira ---------------------------------------------------------------
 LLAMADAS: list[tuple[str, dict]] = []
+IMAGENES: dict[str, bytes] = {}     # file_id → bytes; lo que no esté aquí no se puede bajar
 _mid = [900000]
 _ADMIN_RIGHTS = {k: True for k in (
     "can_be_edited", "can_manage_chat", "can_delete_messages", "can_manage_video_chats",
@@ -113,6 +114,14 @@ def _bot_falso():
             if endpoint == "getChat":
                 raise BadRequest("simulación: getChat no imitado")
             return True
+
+        async def get_file(self, file_id, **kw):
+            if file_id not in IMAGENES:
+                raise BadRequest("simulación: fichero no imitado")
+
+            async def bajar(*a, **k):
+                return bytearray(IMAGENES[file_id])
+            return types.SimpleNamespace(download_as_bytearray=bajar)
 
     return BotFalso
 
@@ -354,6 +363,7 @@ async def escenas(s: Sim) -> None:
 
     await escenas_posts(s, c3)
     await escenas_listas(s, c4)
+    await escenas_imagen(s, c1)
 
     # Ban manual de otro admin y los botones del aviso (L47).
     from src import handlers
@@ -534,6 +544,105 @@ async def escenas_listas(s: Sim, cid: int) -> None:
         else:
             os.environ["CAS_API_KEY"] = real[3]
         lols_bot.corte.reiniciar()
+
+
+# Lo que el OCR leyó de la foto del 9-dic-2026, enderezada (recortado).
+_CASINO = (
+    "Joined April 2014 > 2,255 Following Z337MFoliowers 6 Subscriptions Posts Replies Subs "
+    "Highlights Media A Pinned - 47 minutes ago O. lam pleased to announce the launch of my own "
+    "cryptocurrency casino. To celebrate, | am giving away $3,200 to everyone who registers, and "
+    "you can withdraw the bonus immediately. How to claim your reward: 1. Go to buovex.com "
+    "2. Enter the special promo code: FORTUNE 3. Receive your $3,200 bonus - play or withdraw. "
+    "This post will be deleted one hour after publication, so only the fastest will get the bonus.")
+_PERFIL = (
+    "Joined May 2009 1,024 Following 2.1M Followers Posts Replies Highlights Media Pinned New "
+    "video is out now, this post will be deleted tomorrow. Don't miss your chance to watch it")
+
+
+def _foto(fid: str) -> dict:
+    IMAGENES[fid] = b"imagen"
+    return {"photo": [{"file_id": fid, "file_unique_id": fid, "width": 900, "height": 1200,
+                       "file_size": 90000}]}
+
+
+async def escenas_imagen(s: Sim, cid: int) -> None:
+    """El timo del casino en una foto, y la foto que no dio tiempo a leer (L73).
+
+    Quien la manda ya estaba en el grupo cuando llegó el bot (no se le vio entrar),
+    como en los dos casos reales: así no cuenta ni la prisa ni el adjunto, solo lo
+    que dice la imagen.
+    """
+    from src import handlers, ocr
+    real = (ocr.leer_con_estado, ocr._disponible, s.app.application.create_task)
+    lee: dict[str, str] = {}        # file_id → lo que da la lectura enderezada
+    cargada = [False]               # con la máquina cargada, en la ruta no da tiempo
+    sin_leer: set[str] = set()      # y estas, ni después
+    topes: list = []
+    tareas: list = []
+    ultima = [""]
+
+    async def leer(datos, *, preparar=False, tope=None):
+        topes.append(tope)
+        fid = ultima[0]
+        if fid in sin_leer or (cargada[0] and tope is None):
+            return "", True
+        return (lee.get(fid, "") if preparar else ""), False
+
+    def crear(c, *a, **k):
+        tareas.append(asyncio.ensure_future(c))
+        return tareas[-1]
+
+    async def manda(i, nombre, fid, texto):
+        u = _nuevo(i, nombre)
+        lee[fid] = texto
+        ultima[0] = fid
+        t0 = RELOJ[0]
+        ll = await s.escribe(cid, u, _foto(fid))
+        if tareas:
+            await asyncio.gather(*tareas)
+            tareas.clear()
+        return u, s.accion(cid, u["id"], t0), ll
+
+    def al_admin(desde: int) -> str:
+        return " ".join(str(d.get("text") or "") for ep, d in LLAMADAS[desde:]
+                        if ep == "sendMessage" and d.get("chat_id") == ADMIN)
+
+    print("\n== El casino en una foto (L73) ==")
+    ocr.leer_con_estado, ocr._disponible = leer, True
+    s.app.application.create_task = crear
+    handlers._IMAGENES_LEIDAS.clear()
+    try:
+        antes = len(LLAMADAS)
+        _u, (accion, detalle), _ = await manda(70, "Promo", "casino", _CASINO)
+        # 130 = el bono (60) + la prisa (30) + la captura de perfil (30) + primer mensaje.
+        # Con una sola de las dos ya es ban: sin mirar los puntos, quitar una no se nota.
+        _comprueba(s, f"la foto del casino → {accion or 'nada'} [{detalle}] (se esperaba ban con 130)",
+                   accion == "ban" and detalle == "investment_scam 130")
+        aviso = al_admin(antes)
+        _comprueba(s, "el aviso habla del bono con código y dice que estaba en la imagen",
+                   "código promocional" in aviso and "dentro de la imagen" in aviso
+                   and "testimonio" not in aviso)
+
+        _u, (accion, detalle), _ = await manda(71, "Curioso", "perfil", _PERFIL)
+        _comprueba(s, f"la captura de un perfil cualquiera, sin bono → {accion or 'nada'}",
+                   accion is None)
+
+        cargada[0] = True
+        topes.clear()
+        _u, (accion, detalle), _ = await manda(72, "Promo 2", "casino2", _CASINO)
+        _comprueba(s, f"con la máquina cargada no da tiempo, se reintenta aparte → "
+                      f"{accion or 'nada'} [{detalle}]", accion == "ban")
+        _comprueba(s, "en la ruta, una sola lectura; el reintento, con el tope largo",
+                   topes == [None, ocr.TIMEOUT_REINTENTO_S, ocr.TIMEOUT_REINTENTO_S])
+
+        sin_leer.add("ilegible")
+        antes = len(LLAMADAS)
+        _u, (accion, detalle), _ = await manda(73, "Callado", "ilegible", "")
+        _comprueba(s, "y si tampoco se puede leer después, no actúa y lo dice por privado",
+                   accion is None and "no he podido leer" in al_admin(antes).lower())
+    finally:
+        ocr.leer_con_estado, ocr._disponible, s.app.application.create_task = real
+        IMAGENES.clear()
 
 
 def _comprueba(s: Sim, que: str, ok: bool) -> None:

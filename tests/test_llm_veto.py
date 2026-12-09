@@ -173,7 +173,9 @@ def test_solo_puede_tumbar_acciones_nunca_crearlas():
     pueda subir la acción, este test debería impedirlo."""
     from pathlib import Path
     fuente = Path("src/handlers.py").read_text()
-    i = fuente.index("llm_veto.activo(cfg)")
+    # El veto en sí. `llm_veto.activo(cfg)` sale también en el reintento del OCR (L73),
+    # que con el veto encendido no actúa solo: pregunta.
+    i = fuente.index("if llm_veto.activo(cfg) and llm_veto.procede_preguntar(")
     bloque = fuente[i:i + 1400]
     assert "if vetar:" in bloque
     assert 'action="noop_llm_veto"' in bloque, "un veto tiene que quedar registrado"

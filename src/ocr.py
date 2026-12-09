@@ -55,6 +55,21 @@ log = logging.getLogger(__name__)
 # mayor sin que un caso patológico llegue a notarse.
 TIMEOUT_S = 8.0
 
+# Tope del reintento que va fuera de la ruta del update (L73): ahí no se frena a
+# nadie, así que puede esperar a que la máquina respire.
+TIMEOUT_REINTENTO_S = 60.0
+
+# Hilos de Tesseract (L73). Con los 4 que abre por defecto, cuando la CPU está
+# disputada los hilos se pasan el tiempo esperándose: medido con la misma imagen y un
+# solo núcleo, 10,1 s con 4 hilos y 1,1 s con uno; con tres procesos compitiendo, más
+# de 60 s (no acabó) frente a 12 s. Sin carga tarda lo mismo de las dos formas. Así se
+# perdió una lectura el 8-dic-2026. `OMP_THREAD_LIMIT` en el entorno lo cambia.
+HILOS = "1"
+
+
+class Agotada(Exception):
+    """Tesseract no acabó a tiempo: no se sabe qué pone la imagen (no es «sin texto»)."""
+
 # Imágenes más grandes que esto no se leen: una foto de móvil normal no llega, y
 # descargar y procesar algo enorme en la ruta de moderación no compensa.
 MAX_BYTES = 5 * 1024 * 1024
@@ -125,22 +140,37 @@ def disponible() -> bool:
     return _disponible
 
 
-def _leer_sincrono(datos: bytes) -> str:
-    """Ejecuta Tesseract sobre los bytes de la imagen. Corre en un hilo."""
+def _leer_sincrono(datos: bytes, tope: float | None = None) -> str:
+    """Ejecuta Tesseract sobre los bytes de la imagen. Corre en un hilo.
+
+    Lanza `Agotada` si no acaba a tiempo: eso no es una imagen sin texto, y quien
+    llama tiene que poder distinguirlo (L73).
+    """
+    entorno = dict(os.environ)
+    entorno.setdefault("OMP_THREAD_LIMIT", HILOS)
     with tempfile.TemporaryDirectory() as tmp:
         entrada = os.path.join(tmp, "img")
         with open(entrada, "wb") as f:
             f.write(datos)
         salida = os.path.join(tmp, "out")
         try:
-            subprocess.run(
+            r = subprocess.run(
                 ["tesseract", entrada, salida, "-l", idiomas(), "--psm", "6"],
-                capture_output=True, timeout=TIMEOUT_S, check=False,
+                capture_output=True, timeout=tope or TIMEOUT_S, check=False, env=entorno,
             )
+        except subprocess.TimeoutExpired as exc:
+            raise Agotada(f"Tesseract no acabó en {exc.timeout:.0f} s") from exc
+        except OSError as exc:
+            log.warning("OCR: no se pudo ejecutar Tesseract (%s)", exc)
+            return ""
+        try:
             with open(salida + ".txt", encoding="utf-8", errors="replace") as f:
                 return f.read()
-        except (subprocess.TimeoutExpired, OSError) as exc:
-            log.info("OCR: no se pudo leer la imagen (%s)", exc)
+        except OSError:
+            # Tesseract no dejó salida: un formato que no entiende o un idioma que falta.
+            error = (r.stderr or b"").decode("utf-8", "replace").strip().splitlines()
+            log.warning("OCR: Tesseract no leyó la imagen (rc=%s): %s",
+                        r.returncode, error[-1][:200] if error else "sin mensaje")
             return ""
 
 
@@ -232,9 +262,11 @@ def _preparar_sincrono(datos: bytes) -> bytes | None:
         return None
 
 
-def _leer_preparada_sincrono(datos: bytes) -> str:
+def _leer_preparada_sincrono(datos: bytes, tope: float | None = None) -> str:
     preparada = _preparar_sincrono(datos)
-    return _leer_sincrono(preparada) if preparada else ""
+    if not preparada:
+        return ""
+    return _leer_sincrono(preparada, tope) if tope else _leer_sincrono(preparada)
 
 
 async def leer(datos: bytes, *, preparar: bool = False) -> str:
@@ -246,20 +278,33 @@ async def leer(datos: bytes, *, preparar: bool = False) -> str:
     Con `preparar=True` la lee enderezada e invertida si hace falta (L68), y da
     vacío si la imagen no necesitaba nada: esa lectura sería la misma que la normal.
     """
+    return (await leer_con_estado(datos, preparar=preparar))[0]
+
+
+async def leer_con_estado(datos: bytes, *, preparar: bool = False,
+                          tope: float | None = None) -> tuple[str, bool]:
+    """`(texto, agotada)`. Nunca lanza.
+
+    `agotada` es True si Tesseract no acabó a tiempo: el texto vacío NO quiere decir
+    entonces que la imagen no tenga letras, sino que no se sabe (L73). `tope` cambia
+    los segundos que se le dan a Tesseract (por defecto, `TIMEOUT_S`).
+    """
     if not datos or len(datos) > MAX_BYTES or not disponible():
-        return ""
+        return "", False
     trabajo = _leer_preparada_sincrono if preparar else _leer_sincrono
+    argumentos = (datos, tope) if tope else (datos,)
     # Preparar la imagen cuesta menos de un segundo, pero va fuera del tope de Tesseract.
-    tope = TIMEOUT_S + (4 if preparar else 2)
+    espera = (tope or TIMEOUT_S) + (4 if preparar else 2)
     try:
         bucle = asyncio.get_running_loop()
         texto = await asyncio.wait_for(
-            bucle.run_in_executor(None, trabajo, datos), tope)
-    except asyncio.TimeoutError:
-        log.info("OCR: se agotó el tiempo leyendo una imagen")
-        return ""
+            bucle.run_in_executor(None, trabajo, *argumentos), espera)
+    except (asyncio.TimeoutError, Agotada) as exc:
+        log.warning("OCR: se agotó el tiempo leyendo una imagen (%s)",
+                    exc or f"{espera:.0f} s")
+        return "", True
     except Exception as exc:  # noqa: BLE001 — jamás puede tumbar la moderación
-        log.info("OCR: fallo inesperado (%s)", exc)
-        return ""
+        log.warning("OCR: fallo inesperado (%s)", exc)
+        return "", False
     limpio = " ".join(texto.split())
-    return limpio if len(limpio) >= MIN_CARACTERES else ""
+    return (limpio if len(limpio) >= MIN_CARACTERES else ""), False

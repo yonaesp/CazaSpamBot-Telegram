@@ -153,6 +153,48 @@ def _bono_con_codigo(text: str):
     return None
 
 
+# --- Lo que acompaña al bono (L73) ---------------------------------------------
+# El mismo timo llegó tres veces en doce días (27-nov, 8-dic y 9-dic-2026) y siempre con
+# la misma forma: la captura del perfil de un famoso en una red social, con el post
+# fijado, y la prisa («este post se borra en una hora, solo los más rápidos»). El ancla
+# sola da 60 + 10 del primer mensaje = 70, que es expulsión: la cuenta vuelve a entrar.
+# Estas dos cosas SOLO puntúan junto al ancla del bono. Sueltas son una captura
+# cualquiera y una frase de tienda, y no cuentan como señal para pasar la criba.
+_PERFIL_SOCIAL = tuple(re.compile(p, re.IGNORECASE) for p in (
+    r"\b(?:posts|publicaciones)\s+(?:replies|respuestas)\b",          # las pestañas
+    r"\b(?:highlights\b.{0,30}?\bmedia|destacados\b.{0,30}?\bmultimedia)\b",
+    r"\d\s*[KMB]?\s*(?:following|siguiendo)\b",
+    # El OCR lee «Foliowers» y lo pega a la cifra («337MFoliowers»).
+    r"\d\s*[KMB]?\s*(?:fol\w{0,3}owers|seguidores)\b",
+    r"\b(?:joined\s+[a-z]{3,9}\s+20\d\d|se\s+uni[oó]\s+en\s+\w+\s+de\s+20\d\d)\b",
+    r"\b(?:pinned|fijado)\b",
+))
+_PERFIL_SOCIAL_MIN = 3
+
+
+def _captura_de_perfil(text: str) -> bool:
+    """¿El texto es la captura del perfil de alguien en una red social?
+
+    Tres rasgos distintos de la pantalla (pestañas, seguidos, seguidores, fecha de
+    alta, post fijado): una frase suelta con «seguidores» no llega.
+    """
+    return sum(1 for rx in _PERFIL_SOCIAL if rx.search(text)) >= _PERFIL_SOCIAL_MIN
+
+
+_DEFAULT_URGENCY = [
+    r"(?:post|message|tweet|offer)\s+will\s+be\s+(?:deleted|removed)",
+    r"only\s+the\s+(?:fastest|quickest|first)",
+    r"don.?t\s+miss\s+(?:your|this|the)\s+chance",
+    r"first\s+\d+\s+(?:people|users|players|registrations)",
+    r"limited\s+time\s+(?:only|offer)",
+    r"(?:post|mensaje|publicaci[oó]n|oferta)\s+se\s+(?:borrar[aá]|eliminar[aá])",
+    r"solo\s+los\s+(?:m[aá]s\s+r[aá]pidos|primeros)",
+    r"no\s+(?:pierdas|dejes\s+pasar)\s+(?:la|tu|esta)\s+oportunidad",
+    r"(?:los\s+)?primeros\s+\d+\s+(?:usuarios|jugadores|registros)",
+    r"por\s+tiempo\s+limitado",
+]
+
+
 # --- Señales propias de la estafa (una es obligatoria además del ancla) ------
 # Las tres listas de vocabulario que siguen son EDITABLES por el admin desde
 # config/blacklist/ (genéricas + por idioma + custom), igual que las de
@@ -254,6 +296,10 @@ def _cta_re() -> re.Pattern:
 def _vocab_re() -> re.Pattern:
     return load_and_compile("investment_vocab.txt", _DEFAULT_VOCAB)
 
+
+def _urgency_re() -> re.Pattern:
+    return load_and_compile("investment_urgency.txt", _DEFAULT_URGENCY)
+
 # Elemento temporal: "after 12 hours", "within 24h", "in 2 days". Refuerza, no decide.
 _TIME_RE = re.compile(
     r"\b(?:after|within|in|en|tras|despu[eé]s\s+de)\s+\d{1,3}\s*"
@@ -332,6 +378,17 @@ def check(msg: Message, is_first_msg: bool = False) -> Hit:
     if tiene_bono:
         score += 60
         reasons.append(t("reason.invscam_bono", q=_cita(m_bono)))
+    # La prisa y la captura de perfil, solo con el bono (L73). No entran en la cuenta
+    # de señales: el ancla ya vale por dos.
+    m_prisa = _urgency_re().search(text) if tiene_bono else None
+    tiene_prisa = bool(m_prisa)
+    if tiene_prisa:
+        score += 30
+        reasons.append(t("reason.invscam_prisa", q=_cita(m_prisa)))
+    tiene_perfil = tiene_bono and _captura_de_perfil(text)
+    if tiene_perfil:
+        score += 30
+        reasons.append(t("reason.invscam_perfil"))
     tiene_ancla = tiene_ancla_num or tiene_flip or tiene_giveaway or tiene_bono
 
     m_testimony = _testimony_re().search(text)
@@ -391,6 +448,8 @@ def check(msg: Message, is_first_msg: bool = False) -> Hit:
             "skeptic_flip": tiene_flip,
             "crypto_giveaway": tiene_giveaway,
             "casino_bonus": tiene_bono,
+            "urgency": tiene_prisa,
+            "social_profile": tiene_perfil,
             "testimony": tiene_testimony,
             "praise": tiene_praise,
             "cta": tiene_cta,

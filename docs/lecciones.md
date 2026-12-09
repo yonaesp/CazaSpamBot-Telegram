@@ -78,6 +78,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L70](#l70) · «¿Sabemos si la gente está usando el bot?»: contar copias sin recoger nada
 - [L71](#l71) · Lo que va fuera de `text` y `caption`: encuestas, listas, lugares y vista previa
 - [L72](#l72) · Una lista externa caída frenaba a todo el bot, y una prueba que no probaba nada
+- [L73](#l73) · El casino otra vez: expulsión en vez de ban, y una foto que no dio tiempo a leer
 
 ---
 
@@ -1930,3 +1931,50 @@ vio al estropear el código a propósito. Ahora cuenta como fallo que alguna se 
 
 **La regla.** Una prueba de concurrencia se da por buena cuando falla con el código en fila. Tests:
 `tests/test_resistencia_l72.py` y la escena «Listas externas» de `scripts/simular.py`.
+
+<a id="l73"></a>
+## L73 · El casino otra vez: expulsión en vez de ban, y una foto que no dio tiempo a leer
+
+**El caso (8 y 9-dic-2026).** El timo de L68 llegó dos veces más, con otra web y otro código. El 9-dic el OCR lo leyó
+(908 caracteres, enderezada) y saltó el ancla del bono: 60 + 10 = 70, **expulsión**. La cuenta podía volver. Y el aviso
+decía «publicó el testimonio típico de una estafa de inversión», que no estaba en la foto. El admin: «no has podido
+corroborar mediante OCR que efectivamente es spam? Se ve el típico diseño de perfil de Twitter». La noche antes, la misma
+foto en otro grupo: «OCR: no se pudo leer la imagen» dos veces, ninguna regla y ninguna fila en `moderation_log`. Estuvo
+2 h 30 min, hasta que otro admin la baneó a mano.
+
+**Lo que se midió.**
+- La foto, con el OCR del bot: tal cual, 532 caracteres y 0 puntos; enderezada, 908 y 70. Leer, leía.
+- Por qué no leyó la noche antes: la máquina iba saturada por un trabajo ajeno (92 % de CPU, cola de 32). Tesseract abre
+  4 hilos y, con la CPU disputada, se pasan el tiempo esperándose. La misma imagen en un contenedor con un núcleo: 10,1 s
+  con 4 hilos y 1,1 s con uno. Con tres procesos compitiendo: más de 60 s (no acabó) frente a 12 s. Sin carga, 1,2 s de
+  las dos formas y el mismo texto.
+- El tope de 8 s convertía «no acabó» en una cadena vacía, igual que «no hay letras», con una línea INFO. Nadie podía
+  enterarse.
+- La prisa y la captura de perfil, contra los 963 textos guardados (muestras, mensajes recientes, primer y último
+  mensaje de cada persona y auditoría): la prisa sale en 2, que ya eran anuncios; la captura y el ancla, en 0; ninguna
+  puntuación cambia respecto a lo que corría.
+
+**El arreglo.**
+- `ocr.py`: Tesseract con `OMP_THREAD_LIMIT=1` (el entorno lo cambia). `leer_con_estado()` devuelve `(texto, agotada)`;
+  fuera de `ocr.py` nadie usa `leer()` a secas (test con `ast`). Un Tesseract que falla (un idioma que falta, un formato
+  raro) lo dice con WARNING y su error.
+- `_hits_de_la_imagen`: si la primera lectura se agota, no gasta otro tope con el grupo esperando. Lanza
+  `_reintentar_imagen_aparte` (tarea aparte, 60 s, de una en una). El reintento actúa solo en lo más claro: ban o
+  expulsión, confianza < 40, sin modo suave ni veto del modelo, y si nadie ha actuado ya sobre ese mensaje. Lo demás va al
+  privado con los botones. Si sigue sin leerse: WARNING siempre, y aviso «no he podido leerla» si la confianza es < 40.
+- `posts_reader`: lo que no dio tiempo a leer ya no se recuerda como «sin texto».
+- `investment_scam`: junto al bono, y solo con él, +30 la prisa (`investment_urgency.txt`, editable) y +30 la captura de
+  un perfil de red social (≥3 rasgos de la pantalla: pestañas, seguidos, seguidores, fecha de alta, post fijado). No
+  cuentan como señal para pasar la criba. El caso: 60 + 30 + 30 + 10 = 130, ban.
+- `rule_explain.explain(rule, payload)`: una frase para el testimonio, otra para el sorteo y otra para el bono, y «El
+  texto estaba dentro de la imagen» si salió del OCR. Los hits de una imagen llevan `de_imagen` y `texto_imagen` (600
+  caracteres) en la auditoría: la próxima vez se podrá medir sobre lo que se leyó.
+
+**Lo que no cubre.** El reintento no repite toda la ruta del mensaje (el perdón, los umbrales de avalancha): por eso
+solo actúa en el caso claro y lo demás lo pregunta. Una máquina tan cargada que ni en 60 s lee: avisa. La captura de
+perfil reconoce la pantalla de X en inglés y en español; otras redes, no.
+
+**La regla.** «No pude mirar» y «miré y no había nada» son dos respuestas, y la función tiene que poder dar las dos; si
+devuelve lo mismo, el fallo es mudo. Un motivo que cubre tres timos con una frase miente en dos. Y una escena que solo
+comprueba «ban» no nota que falta una de dos señales que suman: se comprueban los puntos. Tests:
+`tests/test_casino_l73.py` y la escena «El casino en una foto» de `scripts/simular.py`.

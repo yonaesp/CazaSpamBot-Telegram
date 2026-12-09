@@ -913,6 +913,16 @@ class DB:
                 "ORDER BY ts DESC LIMIT 1", (user_id,)).fetchone()
         return fila[0] if fila else None
 
+    def hubo_accion_en(self, chat_id: int, message_id: int) -> bool:
+        """¿Ya se castigó por ESE mensaje (ban, expulsión, mudo o borrado)?"""
+        with self._cur() as c:
+            row = c.execute(
+                "SELECT 1 FROM moderation_log WHERE chat_id=? AND message_id=? "
+                "AND action IN ('ban','kick','mute','delete') LIMIT 1",
+                (chat_id, message_id),
+            ).fetchone()
+        return bool(row)
+
     def tiene_accion(self, user_id: int, rule: str) -> bool:
         """¿Hay ya una fila de `moderation_log` con esta regla para esta persona?"""
         with self._cur() as c:

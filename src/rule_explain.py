@@ -97,17 +97,51 @@ def _text(rule: str) -> str:
     return "" if txt == key else txt
 
 
-def explain(rule: str) -> str:
-    """Explicación comprensible de una regla (o combinación `a+b`). '' si no se conoce."""
+def _variante(rule: str, datos) -> str:
+    """Explicación más precisa cuando una regla cubre timos distintos, o ''.
+
+    `investment_scam` nació para el testimonio («le di X y me devolvió más») y hoy
+    caza también el sorteo de criptomonedas y el bono de casino con código. Con una
+    sola frase para los tres, el aviso del casino hablaba de un testimonio que no
+    estaba en el mensaje (9-dic-2026, L73), y ese texto es lo que lee el admin.
+    """
+    if rule != "investment_scam" or not isinstance(datos, dict):
+        return ""
+    if datos.get("multiplier") or datos.get("skeptic_flip"):
+        return ""                       # es el testimonio: vale la frase de siempre
+    if datos.get("casino_bonus"):
+        clave = "rule.investment_scam.casino"
+    elif datos.get("crypto_giveaway"):
+        clave = "rule.investment_scam.sorteo"
+    else:
+        return ""
+    txt = t(clave)
+    return "" if txt == clave else txt
+
+
+def explain(rule: str, payload: dict | None = None) -> str:
+    """Explicación comprensible de una regla (o combinación `a+b`). '' si no se conoce.
+
+    Con `payload` (el de la decisión: `{regla: datos del detector}`) elige la variante
+    que describe lo que pasó y dice si el texto se leyó en una imagen.
+    """
     if not rule:
         return ""
+    por_regla = payload if isinstance(payload, dict) else {}
     seen: list[str] = []
+    de_imagen = False
     for part in rule.split("+"):
-        exp = _text(part.strip())
+        part = part.strip()
+        datos = por_regla.get(part)
+        exp = _variante(part, datos) or _text(part)
         if exp and exp not in seen:
             seen.append(exp)
+            de_imagen = de_imagen or (isinstance(datos, dict) and bool(datos.get("de_imagen")))
     if not seen:
         return ""
-    if len(seen) == 1:
-        return seen[0]
-    return " · ".join(seen)
+    texto = seen[0] if len(seen) == 1 else " · ".join(seen)
+    if de_imagen:
+        sufijo = t("rule.sufijo_imagen")
+        if sufijo != "rule.sufijo_imagen":
+            texto += " " + sufijo
+    return texto

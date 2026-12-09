@@ -98,9 +98,14 @@ def test_el_ocr_no_inventa_ninguna_regla():
 def _cuerpo_del_juicio(fuente: str) -> str:
     """Los detectores viven en `_juzgar_texto_de_imagen`, que usan las dos lecturas (L68)."""
     i = fuente.index("def _juzgar_texto_de_imagen(")
-    j = fuente.index("async def _hits_de_la_imagen(")
+    # Las dos lecturas van en `_leer_y_juzgar`, que comparten la ruta del update y
+    # el reintento de la imagen que no dio tiempo a leer (L73).
+    j = fuente.index("async def _leer_y_juzgar(")
     lectura = fuente[j:fuente.index("\nasync def ", j + 10)]
     assert lectura.count("_juzgar_texto_de_imagen(") == 2, "la lectura normal y la enderezada"
+    for quien in ("async def _hits_de_la_imagen(", "async def _reintentar_imagen_aparte("):
+        k = fuente.index(quien)
+        assert "_leer_y_juzgar(" in fuente[k:fuente.index("\nasync def ", k + 10)], quien
     return fuente[i:j]
 
 

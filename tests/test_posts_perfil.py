@@ -231,9 +231,9 @@ def _story(i, pie="", media=None, areas=None):
 
 @pytest.fixture
 def _ocr_falso(monkeypatch):
-    async def leer(datos):
-        return "NUESTRO SERVICIO Recuperación de estafas de criptomonedas"
-    monkeypatch.setattr("src.ocr.leer", leer)
+    async def leer(datos, **k):
+        return "NUESTRO SERVICIO Recuperación de estafas de criptomonedas", False
+    monkeypatch.setattr("src.ocr.leer_con_estado", leer)
     monkeypatch.setattr("src.ocr.disponible", lambda: True)
 
 

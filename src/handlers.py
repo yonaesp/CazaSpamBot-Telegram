@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from . import fechas
 import asyncio
+import dataclasses
 import hashlib
 from types import SimpleNamespace
 import html as _h
@@ -293,7 +294,8 @@ _CLAVE_AVISO_OCR = "_aviso_ocr_visto"
 
 
 async def _avisar_imagen_dudosa(context, db: DB, cfg: Config, msg, user,
-                                texto: str, puntos: int, motivo: str) -> None:
+                                texto: str, puntos: int, motivo: str,
+                                sin_leer: bool = False) -> None:
     """Aviso privado por una imagen que no llegó a acción pero deja dudas.
 
     Lo pidió el admin: «si el OCR no detecta texto pero tiene sospechas, que mande
@@ -341,7 +343,8 @@ async def _avisar_imagen_dudosa(context, db: DB, cfg: Config, msg, user,
         # El texto sale de una imagen que elige el spammer: se escapa igual que
         # todo lo demás, o un cartel con «<b>» dejaría el HTML abierto y Telegram
         # rechazaría el aviso entero.
-        texto=_h.escape(texto[:500]) if texto else t("hdl.ocr_sin_texto"),
+        texto=(_h.escape(texto[:500]) if texto
+               else t("hdl.ocr_no_leida" if sin_leer else "hdl.ocr_sin_texto")),
     )
     base = f"{msg.chat_id}:{user.id}:{msg.message_id}"
     kb = InlineKeyboardMarkup([[
@@ -421,7 +424,98 @@ def _juzgar_texto_de_imagen(db: DB, cfg: Config, msg, texto: str) -> list[Hit]:
             _sin_tumbar(lambda: offplat_det.check(leido, is_first_msg=True),
                         "offplatform_contact/ocr"),
         ]
-    return hits
+    # Queda dicho de dónde salió el texto y qué ponía (L73): el aviso al admin lo
+    # cuenta, y la auditoría guarda lo leído para poder medir después.
+    return [dataclasses.replace(h, payload={**(h.payload or {}), "de_imagen": True,
+                                            "texto_imagen": texto[:600]}) if h else h
+            for h in hits]
+
+
+async def _leer_y_juzgar(db: DB, cfg: Config, msg, user, datos: bytes,
+                         tope: float | None = None) -> tuple[str, list[Hit], bool]:
+    """Lee la imagen y pasa el texto por los detectores: `(texto, hits, agotada)`.
+
+    `agotada` = Tesseract no acabó a tiempo y no hay hits: no se sabe qué pone.
+    """
+    from . import ocr
+    texto, agotada = await ocr.leer_con_estado(datos, tope=tope)
+    if texto:
+        log.info("OCR: user=%s imagen con texto (%d caracteres)", user.id, len(texto))
+    hits = _juzgar_texto_de_imagen(db, cfg, msg, texto) if texto else []
+    # Si la primera no acabó, la segunda tampoco va a acabar: no se gasta otro tope
+    # con el grupo esperando, se deja para el reintento.
+    if not any(hits) and not agotada:
+        # La foto de una pantalla, torcida o en modo oscuro (L68): se lee otra vez,
+        # enderezada e invertida. Solo si la primera no dio nada: así nunca se pierde
+        # un hit que ya salía, y la imagen normal no paga una segunda lectura.
+        texto2, agotada = await ocr.leer_con_estado(datos, preparar=True, tope=tope)
+        if texto2:
+            hits2 = _juzgar_texto_de_imagen(db, cfg, msg, texto2)
+            log.info("OCR: user=%s imagen enderezada con texto (%d caracteres)",
+                     user.id, len(texto2))
+            if any(hits2) or not texto:
+                texto, hits = texto2, hits2
+    return texto, hits, agotada and not any(hits)
+
+
+async def _reintentar_imagen_aparte(context, db: DB, cfg: Config, msg, user,
+                                    datos: bytes) -> None:
+    """La imagen que no dio tiempo a leer, otra vez y sin prisa (L73).
+
+    Caso real (8-dic-2026, Windows 10): con la máquina saturada Tesseract agotó sus
+    8 s dos veces, la lectura dio vacío, el bot lo tomó por «sin texto» y el timo del
+    casino estuvo 2 h 30 min en el grupo. No haber podido leer no es haber leído
+    nada: se reintenta aquí, fuera de la ruta del update, con un tope largo.
+
+    Solo actúa por su cuenta en el caso más claro (ban o expulsión, sin confianza
+    ninguna y sin ajustes que lo cambien); lo demás va al privado con los botones.
+    Y si sigue sin poder leerla, lo dice: nunca se queda callado.
+    """
+    from . import ocr
+    cerrojo = context.bot_data.setdefault("_ocr_reintento", asyncio.Lock())
+    try:
+        async with cerrojo:          # de una en una: la máquina ya va cargada
+            texto, hits, agotada = await _leer_y_juzgar(
+                db, cfg, msg, user, datos, tope=ocr.TIMEOUT_REINTENTO_S)
+    except Exception as exc:  # noqa: BLE001 — una tarea de fondo no puede tumbar nada
+        log.warning("OCR: fallo en el reintento user=%s: %s", user.id, exc, exc_info=True)
+        return
+    reales = [h for h in hits if h]
+    puntos = sum(h.score for h in reales)
+    try:
+        trust = db.user_trust_score(msg.chat_id, user.id)
+    except Exception as exc:  # noqa: BLE001
+        log.debug("OCR: sin trust para %s: %s", user.id, exc)
+        trust = cfg.mute_score          # sin saberlo, del lado de no actuar
+    if agotada:
+        log.warning("OCR: user=%s chat=%s msg=%s la imagen sigue SIN LEER tras el reintento",
+                    user.id, msg.chat_id, msg.message_id)
+        if trust < cfg.mute_score:
+            await _avisar_imagen_dudosa(context, db, cfg, msg, user, "", 0,
+                                        t("hdl.ocr_duda_no_leida"), sin_leer=True)
+        return
+    _recordar_lectura((msg.chat_id, msg.message_id), hits if texto else [])
+    log.info("OCR: user=%s reintento leído (%d caracteres)%s", user.id, len(texto),
+             (": dispara " + ", ".join(f"{h.rule}({h.score})" for h in reales)) if reales else "")
+    if puntos < cfg.mute_score:
+        return
+    # Mientras tanto pudo caer por otra regla, o banearla un admin.
+    if db.is_banned(user.id) or db.hubo_accion_en(msg.chat_id, msg.message_id):
+        return
+    decision = decide(reales, cfg.ban_score, cfg.kick_score, cfg.mute_score,
+                      cfg.first_msg_attack_action, is_first_msg_attack=False)
+    if (decision.action in ("ban", "kick") and trust < cfg.mute_score
+            and not _modo_suave(db, msg.chat_id, cfg) and not llm_veto.activo(cfg)):
+        log.info("OCR: user=%s acción %s tras el reintento (reglas=%s)",
+                 user.id, decision.action, [h.rule for h in reales])
+        await _apply_action(
+            context, db, cfg, chat_id=msg.chat_id, chat_title=msg.chat.title,
+            user_id=user.id, username=user.username, message_id=msg.message_id,
+            decision=decision, original_text="", first_name=user.first_name,
+        )
+        return
+    await _avisar_imagen_dudosa(context, db, cfg, msg, user, texto, puntos,
+                                t("hdl.ocr_duda_tarde", puntos=puntos))
 
 
 async def _hits_de_la_imagen(context, db: DB, cfg: Config, msg, user,
@@ -464,21 +558,18 @@ async def _hits_de_la_imagen(context, db: DB, cfg: Config, msg, user,
     except Exception as exc:  # noqa: BLE001 — incluye el TimeoutError del tope
         log.debug("OCR: no se pudo descargar la imagen: %s", exc)
         return []
-    texto = await ocr.leer(datos)
-    if texto:
-        log.info("OCR: user=%s imagen con texto (%d caracteres)", user.id, len(texto))
-    hits = _juzgar_texto_de_imagen(db, cfg, msg, texto) if texto else []
-    if not any(hits):
-        # La foto de una pantalla, torcida o en modo oscuro (L68): se lee otra vez,
-        # enderezada e invertida. Solo si la primera no dio nada: así nunca se pierde
-        # un hit que ya salía, y la imagen normal no paga una segunda lectura.
-        texto2 = await ocr.leer(datos, preparar=True)
-        if texto2:
-            hits2 = _juzgar_texto_de_imagen(db, cfg, msg, texto2)
-            log.info("OCR: user=%s imagen enderezada con texto (%d caracteres)",
-                     user.id, len(texto2))
-            if any(hits2) or not texto:
-                texto, hits = texto2, hits2
+    texto, hits, agotada = await _leer_y_juzgar(db, cfg, msg, user, datos)
+    if agotada:
+        # No se sabe qué pone (L73). No se recuerda como leída, ni se avisa de «imagen
+        # sin letras»: se reintenta aparte, y ese reintento decide o avisa.
+        log.warning("OCR: user=%s chat=%s msg=%s imagen sin leer, se reintenta aparte",
+                    user.id, msg.chat_id, msg.message_id)
+        # Apuntada sin hits: el perdón de este mismo mensaje no la vuelve a leer ni
+        # lanza un segundo reintento. El reintento escribe encima lo que lea.
+        _recordar_lectura(clave, [])
+        context.application.create_task(
+            _reintentar_imagen_aparte(context, db, cfg, msg, user, datos), update=None)
+        return []
     _recordar_lectura(clave, hits if texto else [])
     if not texto:
         return []
@@ -4247,7 +4338,7 @@ async def _apply_action(
                             "delete": t("hdl.would.delete"),
                         }.get(decision.action, t("hdl.would.other", action=decision.action))
                         motivo = (
-                            rule_explain.explain(decision.rule)
+                            rule_explain.explain(decision.rule, decision.payload)
                             or (decision.reason or "").strip()
                             or t("hdl.reason_generic")
                         )
@@ -4349,7 +4440,7 @@ async def _apply_action(
                             # si la regla no está en el mapa, la razón del propio
                             # detector → y si tampoco, un genérico. Nunca vacío.
                             motivo = (
-                                rule_explain.explain(decision.rule)
+                                rule_explain.explain(decision.rule, decision.payload)
                                 or (decision.reason or "").strip()
                                 or t("hdl.reason_generic")
                             )

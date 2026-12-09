@@ -85,6 +85,7 @@ es casi siempre más seguro que una palabra suelta.
 | `investment_cta.txt` | `investment_scam` | llamada a contactar a esa persona ("contáctala", "DM her now", 👇👉📲). **Se carga sin `\b(?:...)\b`** (lleva emojis): pon tú los `\b` en los patrones de texto |
 | `investment_vocab.txt` | `investment_scam` | vocabulario de reclutamiento del timo ("inversión garantizada", "guaranteed profit", "passive income") |
 | `investment_testimony.txt` | `investment_scam` | fórmulas de testimonio en primera persona ("I'm in shock", "saw your post", "no me lo puedo creer"). **Nunca deciden solas**: hacen falta dos señales, así que sin un ancla no puntúan |
+| `investment_urgency.txt` | `investment_scam` | la prisa del timo del bono ("this post will be deleted", "only the fastest", "solo los más rápidos", "por tiempo limitado"). **Solo cuenta junto al bono de casino o cripto con código**: sin él no puntúa |
 | `story_source.txt` | `story_share` | Nombres de canal típicos de las historias de spam. Se contrasta contra el **título y el @username del canal de origen**, no contra el mensaje. **Se carga sin límites de palabra**: cada patrón pone sus propios `\b`, y van en PAREJAS («crypto signals»), nunca palabras sueltas. «insider» a secas casaba con «Windows Insider Program» |
 | `bio_spam_keywords.txt` | `bio_spam` | spam adulto/cripto/casino/préstamo en la bio del perfil |
 | `bio_illegal_services.txt` | `bio_spam`, `posts_perfil`, `perfil_anuncio` | servicios de hacking/piratería y reventa de IPTV declarados en el perfil (bio, posts, nombre) |

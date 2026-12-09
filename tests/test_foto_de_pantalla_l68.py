@@ -150,11 +150,11 @@ class _Bot:
 def _preparar_lectura(monkeypatch, primera: str, segunda: str) -> list:
     llamadas = []
 
-    async def leer(datos, *, preparar=False):
+    async def leer(datos, *, preparar=False, tope=None):
         llamadas.append(preparar)
-        return segunda if preparar else primera
+        return (segunda if preparar else primera), False
     monkeypatch.setattr(ocr, "_disponible", True)
-    monkeypatch.setattr(ocr, "leer", leer)
+    monkeypatch.setattr(ocr, "leer_con_estado", leer)
     monkeypatch.setattr(handlers, "_ocr_activo", lambda db, chat: True)
     monkeypatch.setattr(handlers, "_chat_money_guard", lambda db, chat: "normal")
     monkeypatch.setattr(handlers.destinos, "fichados", lambda db: set())

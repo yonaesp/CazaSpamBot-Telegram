@@ -160,9 +160,13 @@ async def _leer(client, entidad, user_id: int) -> list[Post]:
                 try:
                     datos = await asyncio.wait_for(
                         client.download_media(media, file=bytes), _TIMEOUT_S)
-                    imagen = await ocr.leer(datos) if datos else ""
+                    imagen, agotada = (await ocr.leer_con_estado(datos) if datos
+                                       else ("", False))
                     fotos += 1
-                    _recordar_ocr(clave, imagen)
+                    # Lo que no dio tiempo a leer no se recuerda como «sin texto»
+                    # (L73): la próxima lectura de este perfil lo intenta otra vez.
+                    if not agotada:
+                        _recordar_ocr(clave, imagen)
                 except Exception as exc:  # noqa: BLE001
                     log.debug("posts_reader: foto %s de %s ilegible: %s",
                               story_id, user_id, exc)

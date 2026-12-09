@@ -5,7 +5,7 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
-## Sin publicar · 2026-12-08 · Encuestas y vistas previas, listas caídas y un contador de copias
+## Sin publicar · 2026-12-09 · Encuestas y vistas previas, listas caídas, un contador de copias y el casino en una foto
 
 - El bot lee el texto de las encuestas, las listas de tareas y los lugares, y la dirección de la vista previa cuando no
   está escrita en el mensaje. Lo juzgan las mismas reglas de siempre. Publicar una encuesta no cuenta como sospechoso.
@@ -18,6 +18,15 @@ la fecha.
 - La comprobación diaria de versiones descarga además un fichero pequeño de la última versión. GitHub cuenta esas
   descargas, y así se sabe más o menos cuántas copias del bot hay en marcha. No se envía ningún dato tuyo ni de tus
   grupos. Con `UPDATE_CHECK=false` no se hace ninguna de las dos cosas.
+- El timo del casino en una foto acaba en ban. Antes se quedaba en expulsión y la cuenta podía volver. Junto al bono con
+  código cuentan ahora la prisa («el post se borra en una hora») y que la foto sea la captura de un perfil de red social.
+  Sin el bono, ninguna de las dos cuenta.
+- El aviso de ese ban dice lo que pasó: un bono con código promocional, y que el texto estaba dentro de la imagen. Antes
+  hablaba de un testimonio que no estaba en el mensaje.
+- Leer una imagen ya no falla con el servidor cargado: el lector de texto usa un solo hilo. Si aun así no le da tiempo,
+  el bot la lee otra vez un poco después y actúa o te pregunta. Si tampoco puede, te lo dice por privado. Antes lo tomaba
+  por una imagen sin texto.
+- La auditoría guarda el texto que se leyó en la imagen.
 
 ## v1.6.0 · 2026-11-29 · La foto de una pantalla, el timo del casino y dos señales de forma más justas
 
