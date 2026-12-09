@@ -79,6 +79,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L71](#l71) · Lo que va fuera de `text` y `caption`: encuestas, listas, lugares y vista previa
 - [L72](#l72) · Una lista externa caída frenaba a todo el bot, y una prueba que no probaba nada
 - [L73](#l73) · El casino otra vez: expulsión en vez de ban, y una foto que no dio tiempo a leer
+- [L74](#l74) · La cuenta robada de un veterano publica el timo en una foto, y la confianza la protegía
 
 ---
 
@@ -1978,3 +1979,50 @@ perfil reconoce la pantalla de X en inglés y en español; otras redes, no.
 devuelve lo mismo, el fallo es mudo. Un motivo que cubre tres timos con una frase miente en dos. Y una escena que solo
 comprueba «ban» no nota que falta una de dos señales que suman: se comprueban los puntos. Tests:
 `tests/test_casino_l73.py` y la escena «El casino en una foto» de `scripts/simular.py`.
+
+## L74 · La cuenta robada de un veterano publica el timo en una foto, y la confianza la protegía
+
+**El caso (9-dic-2026).** Dos horas después de desplegar L73, el mismo timo en otro grupo (otra web, otro código). Esta
+vez no lo publicó una cuenta recién llegada: lo publicó una con 58 mensajes antiguos y confianza 90. El bot no dejó ni
+una línea en el log ni una fila en `moderation_log`. Estuvo 40 minutos, hasta que un admin la baneó a mano con el motivo
+«cuenta robada».
+
+**Lo que se midió.** Tres cosas la dejaban pasar, una detrás de otra.
+- La imagen solo se leía en los primeros mensajes (`is_first`), y este no lo era.
+- La foto, con el OCR del bot: tal cual, 805 caracteres y 90 puntos (el bono y la prisa; sin el +10 de primer mensaje),
+  que es expulsión. Enderezada, 972 caracteres y 120. Pero la segunda lectura solo se hacía si la primera no daba nada.
+- Con 120 tampoco habría caído: `investment_scam` no es regla dura y con confianza ≥ 70 la acción se anula y se avisa.
+- Cuánto llevaba callada: la base no lo sabía (`last_msg_ts` vacío: historial importado). Telegram, preguntado por lo
+  anterior a ese mensaje, contestó en 0,1 s: 17 meses.
+- El coste de leer más: de 6.197 personas con más de 3 mensajes, 6.013 no tienen fecha de último mensaje (el bot la
+  apunta desde mayo de 2026). En 5 días escribieron 18 personas con historial, y 5 volvían de un silencio de 90 días o
+  sin fecha. Leer la imagen sin texto de esas 5 no es leer cada foto del grupo.
+
+**El arreglo** (decisión del admin: «Banear como cuenta robada»).
+- La imagen sin texto se lee en los primeros mensajes **y de quien vuelve tras 90 días callado o sin fecha**
+  (`cuenta_robada.vuelta`, con la fila de `seen_users` de antes de apuntar el mensaje). De quien vuelve no se juzga como
+  primer mensaje (`primero=is_first`): los puntos son los de ese texto escrito por él.
+- Volver dura un día (`VUELTA_S`, en memoria): la cuenta robada puede saludar y mandar la foto después. La vuelta
+  recuerda el último mensaje de antes, el primero de la vuelta y cuántos lleva. Una edición no es volver.
+- `_leer_y_juzgar`: la lectura enderezada se hace también si la primera da algo pero no llega a ban. Se queda con la que
+  más suma, así que nunca se pierde un hit que ya salía.
+- `_robada_por_imagen`, antes de mirar la confianza y también en el reintento de la imagen: si los hits **de la imagen**
+  llegan solos a ban, es un veterano (sin contar lo escrito desde que volvió, sin warns), no es admin y llevaba ≥ 90 días
+  callado, se trata como la cuenta robada del barrido de bios: `cuenta_robada.expulsar(via="imagen")`. Ban federado,
+  aviso en el grupo 24 h, y privado con «Bien baneada / Desbanear», lo que decía la imagen y la foto copiada antes de
+  banear.
+- Cuánto llevaba callada: `cuenta_robada.ultimo_antes_de`. La fecha de la base de antes de volver y la de los demás
+  grupos; si no hay, Telethon con `max_id` del primer mensaje de la vuelta (sin él contestaría con el de ahora). **Si no se sabe, no se banea**:
+  sigue la ruta de siempre y la confianza lo convierte en un aviso que suena.
+- `expulsar` audita antes de banear (la limpieza del ban borra el mensaje) y de una imagen no ficha destinos: el OCR lee
+  también el enlace del perfil que la foto imita.
+
+**Lo que no cubre.** Quien escribe a menudo y manda una foto: no se lee (es el coste que se decidió no pagar). La cuenta
+robada que espera más de un día entre el saludo y la foto, o un reinicio del bot entre los dos. Una imagen que en un
+veterano se queda en expulsión: aviso al admin, no ban.
+
+**La regla.** Una regla que se salta por confianza protege también a quien ha robado esa confianza: la cuenta que vuelve
+tras meses callada se mira como nueva. Y arreglar un caso no es arreglar su clase: L73 dejó el timo en ban para el
+recién llegado y dos horas después entró por la cuenta de un veterano. Antes de cerrar un arreglo, preguntarse por qué
+otras puertas entra lo mismo. Tests: `tests/test_robada_imagen_l74.py` y la escena «El veterano callado que vuelve con el
+timo en una foto» de `scripts/simular.py`.

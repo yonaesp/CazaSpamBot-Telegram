@@ -5,7 +5,7 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
-## Sin publicar · 2026-12-09 · Encuestas y vistas previas, listas caídas, un contador de copias y el casino en una foto
+## Sin publicar · 2026-12-09 · Encuestas y vistas previas, listas caídas, un contador de copias, el casino en una foto y la cuenta robada que lo publica
 
 - El bot lee el texto de las encuestas, las listas de tareas y los lugares, y la dirección de la vista previa cuando no
   está escrita en el mensaje. Lo juzgan las mismas reglas de siempre. Publicar una encuesta no cuenta como sospechoso.
@@ -27,6 +27,12 @@ la fecha.
   el bot la lee otra vez un poco después y actúa o te pregunta. Si tampoco puede, te lo dice por privado. Antes lo tomaba
   por una imagen sin texto.
 - La auditoría guarda el texto que se leyó en la imagen.
+- Una cuenta robada que publica un timo en una foto ya no se libra por ser veterana. Si alguien que escribía vuelve
+  tras tres meses o más callado y su imagen llega a ban, el bot lo trata como cuenta robada: ban en todos tus grupos,
+  aviso en el grupo y un privado con la foto, lo que decía y el botón para deshacerlo. Si no puede saber cuánto llevaba
+  callada, no banea y te avisa.
+- El bot lee también la imagen sin texto de quien vuelve tras meses callado, no solo la de los primeros mensajes.
+- Si la primera lectura de una imagen encuentra algo pero no llega a ban, se lee además enderezada y cuenta la mejor.
 
 ## v1.6.0 · 2026-11-29 · La foto de una pantalla, el timo del casino y dos señales de forma más justas
 

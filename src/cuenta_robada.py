@@ -66,11 +66,27 @@ def elegidos_de(s) -> list[int]:
     return [int(x) for x in crudo.split(",") if x.strip().lstrip("-").isdigit()]
 
 
-def es_veterano(db: DB, user_id: int) -> bool:
-    """Ha escrito antes y nunca le han puesto un warn."""
+def es_veterano(db: DB, user_id: int, sin_contar: int = 0) -> bool:
+    """Ha escrito antes y nunca le han puesto un warn.
+
+    `sin_contar` descuenta lo que lleva escrito desde que volvió, que ya está apuntado.
+    """
     from .verification import MIN_MSGS_DE_CASA
     msgs, warns = db.historial(user_id)
-    return msgs >= MIN_MSGS_DE_CASA and warns == 0
+    return msgs - sin_contar >= MIN_MSGS_DE_CASA and warns == 0
+
+
+async def _preguntar_a_telegram(client, chat_id: int, de_quien, uid: int, ts: float,
+                                **filtro) -> float | None:
+    """Su último mensaje según Telegram (sin contar los de servicio). None = no se sabe."""
+    try:
+        async for m in client.iter_messages(chat_id, from_user=de_quien, limit=5, **filtro):
+            if m.action is None:
+                return max(ts, m.date.timestamp())
+        return ts
+    except Exception as exc:  # noqa: BLE001 — sin saberlo no se banea a un veterano
+        log.debug("cuenta_robada: no se pudo leer el historial de %s: %s", uid, exc)
+        return None
 
 
 async def ultimo_mensaje_ts(client, db: DB, chat_id: int, usuario) -> float | None:
@@ -83,14 +99,69 @@ async def ultimo_mensaje_ts(client, db: DB, chat_id: int, usuario) -> float | No
     ts = db.ultimo_mensaje_ts(usuario.id) or 0.0
     if ts and time.time() - ts < SILENCIO_MIN_S:
         return ts
-    try:
-        async for m in client.iter_messages(chat_id, from_user=usuario, limit=5):
-            if m.action is None:
-                return max(ts, m.date.timestamp())
-        return ts
-    except Exception as exc:  # noqa: BLE001 — sin saberlo no se banea a un veterano
-        log.debug("cuenta_robada: no se pudo leer el historial de %s: %s", usuario.id, exc)
+    return await _preguntar_a_telegram(client, chat_id, usuario, usuario.id, ts)
+
+
+def vuelve_de_un_silencio(fila, ahora: float) -> bool:
+    """¿Ya había escrito aquí y lleva meses sin hacerlo, o no consta cuándo fue?
+
+    `fila` es la de `seen_users` ANTES de apuntar el mensaje de ahora. Sin fecha
+    cuenta: a casi todos los veteranos se les importó el historial y no tienen
+    `last_msg_ts`, que el bot apunta desde mayo de 2026 (6.013 de 6.197, 9-dic-2026).
+    """
+    if fila is None or not (fila["msg_count"] or 0):
+        return False
+    ts = fila["last_msg_ts"]
+    return ts is None or ahora - float(ts) >= SILENCIO_MIN_S
+
+
+VUELTA_S = 24 * 3600     # quien vuelve sigue «volviendo» un día
+_VUELTAS_MAX = 500
+
+
+def vuelta(memoria: dict, chat_id: int, user_id: int, fila, msg_id: int, ahora: float) -> dict | None:
+    """Si esta persona vuelve tras meses callada, lo que había ANTES de volver. None si no.
+
+    `{"desde", "previo_ts", "msg_id", "escritos"}`: cuándo volvió, su último mensaje de
+    antes (None = no consta), el primer mensaje de la vuelta y cuántos lleva desde
+    entonces, contando este. Dura un día: la cuenta robada puede saludar y mandar la
+    foto después, o mandar varias. Vive en memoria (un reinicio lo olvida, y entonces
+    solo cuenta el primer mensaje de la vuelta, como si no existiera).
+    """
+    clave = (chat_id, user_id)
+    v = memoria.get(clave)
+    if v is not None and ahora - v["desde"] < VUELTA_S:
+        v["escritos"] += 1
+        return v
+    memoria.pop(clave, None)
+    if not vuelve_de_un_silencio(fila, ahora):
         return None
+    if len(memoria) >= _VUELTAS_MAX:
+        for k in [k for k, x in memoria.items() if ahora - x["desde"] >= VUELTA_S]:
+            del memoria[k]
+    v = memoria[clave] = {"desde": ahora, "previo_ts": fila["last_msg_ts"], "msg_id": msg_id,
+                          "escritos": 1}
+    return v
+
+
+async def ultimo_antes_de(client, db: DB, chat_id: int, user_id: int, msg_id: int,
+                          previo: float | None) -> float | None:
+    """Cuándo escribió por última vez ANTES del mensaje `msg_id`. 0.0 = no consta; None = no se sabe.
+
+    Como `ultimo_mensaje_ts`, pero para quien acaba de escribir: la base ya lleva lo
+    de ahora, así que se parte de `previo` (su `last_msg_ts` de antes de volver), de
+    `msg_id` (el primer mensaje de la vuelta) y de los demás grupos. Si la base no lo
+    sabe, se pregunta a Telegram por lo anterior a `msg_id` (una llamada, y solo para
+    quien ya ha dado positivo).
+    """
+    ts = max(float(previo or 0.0), db.ultimo_mensaje_ts_fuera(user_id, chat_id) or 0.0)
+    if ts and time.time() - ts < SILENCIO_MIN_S:
+        return ts
+    if previo:              # el bot apunta cada mensaje: si tiene fecha, es la última
+        return ts
+    if client is None:
+        return None
+    return await _preguntar_a_telegram(client, chat_id, user_id, user_id, ts, max_id=msg_id)
 
 
 async def _mencion(bot, chat_id: int, user_id: int) -> str | None:
@@ -128,52 +199,66 @@ async def destinatarios(bot, db: DB, cfg: Config, chat_id: int) -> list[tuple[in
 
 
 async def expulsar(context, db: DB, cfg: Config, chat, usuario, bio: str, motivo: str,
-                   score: int, msgs: int, ultimo_ts: float) -> None:
-    """Ban federado por seguridad, aviso en el grupo y privado a quien toque."""
+                   score: int, msgs: int, ultimo_ts: float, *,
+                   via: str = "barrido_bios", message_id: int | None = None) -> None:
+    """Ban federado por seguridad, aviso en el grupo y privado a quien toque.
+
+    `via="imagen"` (L74): no apareció con la bio de spam, volvió publicando un timo en
+    una imagen. `bio` es entonces el texto leído en ella, y los avisos lo dicen así.
+    """
     from .federation import federate_ban
     bot = context.bot
     chat_id = chat["chat_id"]
+    de_imagen = via == "imagen"
     nombre = " ".join(p for p in (usuario.first_name, usuario.last_name) if p) or str(usuario.id)
     desde = fechas.dia(ultimo_ts) if ultimo_ts else t("robada.nunca")
-    reason = t("reason.cuenta_robada", msgs=msgs, desde=desde, motivo=motivo)
+    reason = t("reason.cuenta_robada_imagen" if de_imagen else "reason.cuenta_robada",
+               msgs=msgs, desde=desde, motivo=motivo)
+    # Antes del ban: su limpieza se lleva el mensaje, y nada se borra sin auditar.
+    db.log_action(
+        chat_id=chat_id, user_id=usuario.id, username=usuario.username, message_id=message_id,
+        rule="cuenta_robada", action="ban", score=score, mode=cfg.mode,
+        payload={("texto_imagen" if de_imagen else "bio_preview"): bio[:600 if de_imagen else 200],
+                 "msgs": msgs, "ultimo_msg_ts": ultimo_ts, "motivo": motivo, "via": via},
+    )
     res = await federate_ban(bot, db, usuario.id, reason=reason, rule="cuenta_robada",
                              triggered_in_chat=chat_id, shadow=cfg.shadow)
     ok = sum(1 for v in res.values() if v in ("ok", "shadow"))
-    db.log_action(
-        chat_id=chat_id, user_id=usuario.id, username=usuario.username, message_id=None,
-        rule="cuenta_robada", action="ban", score=score, mode=cfg.mode,
-        payload={"bio_preview": bio[:200], "msgs": msgs, "ultimo_msg_ts": ultimo_ts,
-                 "motivo": motivo, "via": "barrido_bios"},
-    )
-    if not cfg.shadow:
+    # De una imagen no se fichan destinos: el OCR lee también los enlaces del perfil
+    # que la foto imita, y ficharlos castigaría a quien los lleve de verdad.
+    if not cfg.shadow and not de_imagen:
         destinos.aprender_de_ban(db, usuario.id, bio, "cuenta_robada")
     gente = await destinatarios(bot, db, cfg, chat_id)
     admins = ", ".join(m for _, m in gente)
     publicado = False
     if not cfg.shadow and admins:
-        publicado = await _aviso_grupo(context, chat_id, nombre, usuario.id, admins)
+        publicado = await _aviso_grupo(
+            context, chat_id, nombre, usuario.id, admins,
+            clave="robada.aviso_grupo_imagen" if de_imagen else "robada.aviso_grupo")
     s = db.get_chat_settings(chat_id)
     a_quien = [uid for uid, _ in gente] if privado_de(s) else []
     if cfg.admin_notify_chat_id and cfg.admin_notify_chat_id not in a_quien:
         a_quien.insert(0, cfg.admin_notify_chat_id)
     texto = t(
-        "robada.aviso_dm",
+        "robada.aviso_dm_imagen" if de_imagen else "robada.aviso_dm",
         persona=enlaces.al_perfil(usuario.id, html.escape(nombre), usuario.username),
         uid=usuario.id,
         grupo=enlaces.al_grupo(chat_id, html.escape(chat["title"] or str(chat_id)), chat["username"]),
-        msgs=msgs, ultimo=desde, bio=html.escape(bio[:300]), motivo=html.escape(motivo), n=ok,
+        msgs=msgs, ultimo=desde, bio=html.escape(bio[:600 if de_imagen else 300]),
+        motivo=html.escape(motivo), n=ok,
         aviso=t("robada.dm_con_aviso", admins=admins) if publicado else t("robada.dm_sin_aviso"),
     )
     await _avisar_admins(bot, db, a_quien, texto, chat_id, usuario.id)
 
 
-async def _aviso_grupo(context, chat_id: int, nombre: str, uid: int, admins: str) -> bool:
+async def _aviso_grupo(context, chat_id: int, nombre: str, uid: int, admins: str,
+                       clave: str = "robada.aviso_grupo") -> bool:
     """El aviso público. Sin enlace al perfil (regla 6): nombre e id."""
     from . import borrado_diferido
     try:
         m = await context.bot.send_message(
             chat_id=chat_id, parse_mode="HTML", disable_notification=True,
-            text=t("robada.aviso_grupo", nombre=html.escape(nombre), uid=uid, admins=admins),
+            text=t(clave, nombre=html.escape(nombre), uid=uid, admins=admins),
         )
     except TelegramError as exc:
         log.warning("cuenta_robada: no se pudo avisar en %s: %s", chat_id, exc)

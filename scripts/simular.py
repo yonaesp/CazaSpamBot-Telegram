@@ -566,7 +566,8 @@ def _foto(fid: str) -> dict:
 
 
 async def escenas_imagen(s: Sim, cid: int) -> None:
-    """El timo del casino en una foto, y la foto que no dio tiempo a leer (L73).
+    """El timo del casino en una foto, la que no dio tiempo a leer (L73) y la que
+    publica la cuenta robada de un veterano (L74).
 
     Quien la manda ya estaba en el grupo cuando llegó el bot (no se le vio entrar),
     como en los dos casos reales: así no cuenta ni la prisa ni el adjunto, solo lo
@@ -640,6 +641,56 @@ async def escenas_imagen(s: Sim, cid: int) -> None:
         _u, (accion, detalle), _ = await manda(73, "Callado", "ilegible", "")
         _comprueba(s, "y si tampoco se puede leer después, no actúa y lo dice por privado",
                    accion is None and "no he podido leer" in al_admin(antes).lower())
+
+        # La cuenta robada de un veterano (L74): la misma foto, pero de quien llevaba
+        # años en el grupo y vuelve tras meses callado. La confianza no la protege.
+        print("\n== El veterano callado que vuelve con el timo en una foto (L74) ==")
+        cargada[0] = False
+
+        async def veterano(i, nombre, callado_dias, fid, texto, saluda=False):
+            u = _nuevo(i, nombre, nombre.split()[0].lower())
+            await s.entra(cid, u)
+            for frase in ("Buenas, ¿alguien ha probado la última actualización acumulativa?",
+                          "A mí me tardó veinte minutos en un portátil viejo",
+                          "Pues sí, con el disco mecánico es lo que hay",
+                          "Al final le puse un SSD y otra vida",
+                          "Gracias por la ayuda del otro día con los controladores",
+                          "El lunes pruebo lo de la BIOS y os cuento"):
+                avanza(60 * 24)
+                await s.escribe(cid, u, frase)
+            avanza(callado_dias * 24 * 60)
+            lee[fid] = texto
+            ultima[0] = fid
+            topes.clear()
+            if saluda:                       # primero un saludo, y la foto una hora después
+                await s.escribe(cid, u, "Hola a todos, cuánto tiempo sin pasar por aquí")
+                avanza(60)
+            t0, antes = RELOJ[0], len(LLAMADAS)
+            await s.escribe(cid, u, _foto(fid))
+            return s.accion(cid, u["id"], t0), [ep for ep, _ in LLAMADAS[antes:]], al_admin(antes)
+
+        (accion, detalle), pasos, aviso = await veterano(74, "Marta Ruiz", 120, "casino3", _CASINO)
+        # 120 = el bono (60) + la prisa (30) + la captura (30), sin el +10 de primer mensaje.
+        _comprueba(s, f"callada 4 meses y vuelve con la foto del casino → {accion or 'nada'} "
+                      f"[{detalle}] (se esperaba ban por cuenta robada, 120)",
+                   accion == "ban" and detalle == "cuenta_robada 120")
+        _comprueba(s, "la foto se copia al privado antes de banear, y el aviso trae lo que decía",
+                   "copyMessage" in pasos and "banChatMember" in pasos
+                   and pasos.index("copyMessage") < pasos.index("banChatMember")
+                   and "Ha vuelto con una imagen" in aviso and "código promocional" in aviso)
+
+        (accion, detalle), _p, _a = await veterano(77, "Sergio Mena", 120, "casino5", _CASINO,
+                                                   saluda=True)
+        _comprueba(s, f"vuelve, saluda y una hora después manda la foto → {accion or 'nada'} [{detalle}]",
+                   accion == "ban" and detalle == "cuenta_robada 120")
+
+        (accion, detalle), _p, _a = await veterano(75, "Pablo Soler", 120, "perfil2", _PERFIL)
+        _comprueba(s, f"callado 4 meses y vuelve con una captura cualquiera → {accion or 'nada'}",
+                   accion is None and topes != [])
+
+        (accion, detalle), _p, _a = await veterano(76, "Irene Vidal", 0.01, "casino4", _CASINO)
+        _comprueba(s, "quien escribe a diario manda una foto: ni se lee (el coste no crece)",
+                   accion is None and topes == [])
     finally:
         ocr.leer_con_estado, ocr._disponible, s.app.application.create_task = real
         IMAGENES.clear()

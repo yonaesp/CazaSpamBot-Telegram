@@ -9,7 +9,7 @@
 [![python-telegram-bot](https://img.shields.io/badge/PTB-22.8-26A5E4?logo=telegram&logoColor=white)](https://python-telegram-bot.org/)
 [![Telethon](https://img.shields.io/badge/Telethon-1.44-blueviolet)](https://docs.telethon.dev/)
 [![Idiomas](https://img.shields.io/badge/idiomas-es%20%7C%20en%20%7C%20a%C3%B1ade%20el%20tuyo-orange)](src/locales/README.md)
-[![Tests](https://img.shields.io/badge/tests-2397%20passing-success)](#tests)
+[![Tests](https://img.shields.io/badge/tests-2433%20passing-success)](#tests)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 🌍 [**English**](README.md) · **Español**
@@ -77,7 +77,7 @@ La cuenta **no se delata**: leer una historia o un canal no cuenta como visualiz
 
 🤝 **Respeta a la gente normal.** Cada miembro tiene una confianza del 1 al 10 según su historial en el grupo. Lo dudoso te llega **por privado con botones** (✅ Legítimo / ❌ Spam) y se actualiza solo si el autor lo corrige editando. Se puede arrancar en **modo prueba**, sin banear a nadie, para ver qué haría. Y si alguien escribe mal el @ de otro miembro (`@Moliko` por `@Molkio`), no lo toma por una mención sospechosa: le pregunta «¿Quizás te referías a @Molkio?» y borra la pregunta en cuanto lo corrige.
 
-🔐 **Detecta cuentas robadas.** Un miembro que escribía, llevaba meses callado y aparece con la bio de spam se banea en todos tus grupos por seguridad. En el grupo se avisa de que no hagan caso a sus privados y a quién escribir si es un error, y a ti te llega un botón para deshacerlo. También aprende los enlaces de los spammers baneados (una web, un canal o una invitación concretos, nunca YouTube o Instagram), así que el siguiente perfil o mensaje que los lleve ya no pasa.
+🔐 **Detecta cuentas robadas.** Un miembro que escribía, llevaba meses callado y aparece con la bio de spam, o vuelve publicando un timo en una foto, se banea en todos tus grupos por seguridad. En el grupo se avisa de que no hagan caso a sus privados y a quién escribir si es un error, y a ti te llega un botón para deshacerlo. También aprende los enlaces de los spammers baneados (una web, un canal o una invitación concretos, nunca YouTube o Instagram), así que el siguiente perfil o mensaje que los lleve ya no pasa.
 
 🌍 **Para cualquier comunidad.** Viene en español e inglés y otro idioma es un archivo JSON. Tú eliges qué alfabetos son normales en tu grupo.
 
@@ -425,7 +425,7 @@ Contarnos que baneó a alguien legítimo vale tanto como el código: [CONTRIBUTI
 ## 🧪 Tests
 
 ```bash
-.venv/bin/python -m pytest tests/ -q     # 2397 tests
+.venv/bin/python -m pytest tests/ -q     # 2433 tests
 ```
 
 Cada detector tiene tests de lo que debe cazar **y de lo que no**, con casos reales. Un falso positivo es peor que un falso negativo.

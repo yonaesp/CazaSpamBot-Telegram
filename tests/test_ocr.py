@@ -113,18 +113,21 @@ def test_el_enganche_usa_los_detectores_normales():
     fuente = Path("src/handlers.py").read_text()
     cuerpo = _cuerpo_del_juicio(fuente)
     assert "comad_det.check" in cuerpo
-    assert "is_first_msg=True" in cuerpo
+    # Primer mensaje o no, según quién la mande: de quien vuelve tras meses callado
+    # se juzga como texto escrito por él (L74).
+    assert "is_first_msg=primero" in cuerpo
     assert "_apply_money_guard" in cuerpo, "debe respetar el ajuste del chat"
     assert "_sin_tumbar" in cuerpo, "un detector roto no puede tumbar el mensaje"
 
 
 def test_solo_en_primeros_mensajes_con_imagen_y_sin_texto():
     """El coste queda en ~2 casos al día. Si se aplicara a cada foto del grupo,
-    serían cientos de descargas y de invocaciones diarias."""
+    serían cientos de descargas y de invocaciones diarias. La otra puerta es quien
+    vuelve tras meses callado (L74): unas 5 personas cada 5 días."""
     fuente = Path("src/handlers.py").read_text()
     i = fuente.index("hits += await _hits_de_la_imagen(")
     bloque = fuente[max(0, i - 600):i]
-    assert "is_first" in bloque
+    assert "if (is_first or vuelve_callado) and not (msg.text or msg.caption)" in bloque
     assert "not (msg.text or msg.caption)" in bloque
     assert "msg.photo" in bloque
 

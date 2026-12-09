@@ -890,6 +890,13 @@ class DB:
                              (user_id,)).fetchone()
         return float(fila[0]) if fila and fila[0] else None
 
+    def ultimo_mensaje_ts_fuera(self, user_id: int, chat_id: int) -> float | None:
+        """El último mensaje en los DEMÁS grupos: el de `chat_id` ya lleva el de ahora."""
+        with self._cur() as c:
+            fila = c.execute("SELECT MAX(last_msg_ts) FROM seen_users WHERE user_id=? AND chat_id!=?",
+                             (user_id, chat_id)).fetchone()
+        return float(fila[0]) if fila and fila[0] else None
+
     def fichar_destino(self, destino: str, user_id: int, regla: str) -> None:
         with self._cur() as c:
             c.execute("INSERT OR IGNORE INTO destinos_spam (destino, user_id, regla, ts) "

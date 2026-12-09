@@ -165,7 +165,7 @@ def _preparar_lectura(monkeypatch, primera: str, segunda: str) -> list:
 def _leer_imagen(msg_id: int = 1):
     msg = NS(photo=[NS(file_id="f", file_size=100)], document=None, chat_id=-100,
              message_id=msg_id, chat=NS(id=-100, title="W11"))
-    cfg = NS(url_blocklist=[], mute_score=40)
+    cfg = NS(url_blocklist=[], mute_score=40, ban_score=100)
     return asyncio.run(handlers._hits_de_la_imagen(
         NS(bot=_Bot()), None, cfg, msg, NS(id=5), avisar=False))
 
@@ -177,10 +177,20 @@ def test_si_la_primera_no_dice_nada_se_lee_enderezada(monkeypatch):
     assert [h.rule for h in reales] == ["investment_scam"]
 
 
-def test_si_la_primera_ya_dispara_no_se_lee_otra_vez(monkeypatch):
+def test_si_la_primera_ya_llega_a_ban_no_se_lee_otra_vez(monkeypatch):
     llamadas = _preparar_lectura(monkeypatch, TIMO, "")
-    assert any(_leer_imagen())
+    assert sum(h.score for h in _leer_imagen() if h) >= 100
     assert llamadas == [False]
+
+
+def test_si_la_primera_dispara_sin_llegar_a_ban_se_lee_otra_vez_y_no_pierde_nada(monkeypatch):
+    """L74: la misma foto daba expulsión tal cual y ban enderezada. La segunda lectura
+    solo sustituye a la primera si suma más."""
+    bono = ("Nuevo casino online: regístrate con el código promocional VIP y recibe "
+            "un bono de 500€ que puedes retirar al instante")
+    llamadas = _preparar_lectura(monkeypatch, bono, "")
+    assert sum(h.score for h in _leer_imagen() if h) == 70
+    assert llamadas == [False, True]
 
 
 def test_la_regla_y_el_perdon_no_leen_dos_veces_la_misma_foto(monkeypatch):

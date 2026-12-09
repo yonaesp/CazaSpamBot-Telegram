@@ -28,6 +28,7 @@ from . import bots_invitados
 from . import temas
 from . import antiraid
 from . import channel_reader
+from . import cuenta_robada
 from . import contenido_extra
 from . import desofuscar
 from . import destinos
@@ -400,8 +401,13 @@ def _recordar_lectura(clave: tuple, hits: list) -> None:
     _IMAGENES_LEIDAS[clave] = (ahora, list(hits))
 
 
-def _juzgar_texto_de_imagen(db: DB, cfg: Config, msg, texto: str) -> list[Hit]:
-    """Los detectores de contenido sobre el texto que el OCR sacó de una imagen."""
+def _juzgar_texto_de_imagen(db: DB, cfg: Config, msg, texto: str,
+                            primero: bool = True) -> list[Hit]:
+    """Los detectores de contenido sobre el texto que el OCR sacó de una imagen.
+
+    `primero` = es uno de sus primeros mensajes. De quien vuelve tras meses callado
+    (L74) no lo es: su imagen se juzga como se juzgaría ese texto escrito por él.
+    """
     # El texto va en un objeto con la misma forma que un mensaje, para que los
     # detectores no tengan que saber de dónde salió.
     leido = SimpleNamespace(text=texto, caption=None, entities=(), caption_entities=(),
@@ -415,13 +421,13 @@ def _juzgar_texto_de_imagen(db: DB, cfg: Config, msg, texto: str) -> list[Hit]:
     with modo_ocr():
         hits = [
             _sin_tumbar(lambda: _apply_money_guard(
-                comad_det.check(leido, is_first_msg=True), guard), "commercial_ad/ocr"),
+                comad_det.check(leido, is_first_msg=primero), guard), "commercial_ad/ocr"),
             _sin_tumbar(lambda: _apply_money_guard(
-                invscam_det.check(leido, is_first_msg=True), guard), "investment_scam/ocr"),
-            _sin_tumbar(lambda: url_det.check(leido, cfg.url_blocklist, is_first_msg=True,
+                invscam_det.check(leido, is_first_msg=primero), guard), "investment_scam/ocr"),
+            _sin_tumbar(lambda: url_det.check(leido, cfg.url_blocklist, is_first_msg=primero,
                                                    fichados=destinos.fichados(db)),
                         "url_blocklist/ocr"),
-            _sin_tumbar(lambda: offplat_det.check(leido, is_first_msg=True),
+            _sin_tumbar(lambda: offplat_det.check(leido, is_first_msg=primero),
                         "offplatform_contact/ocr"),
         ]
     # Queda dicho de dónde salió el texto y qué ponía (L73): el aviso al admin lo
@@ -432,7 +438,8 @@ def _juzgar_texto_de_imagen(db: DB, cfg: Config, msg, texto: str) -> list[Hit]:
 
 
 async def _leer_y_juzgar(db: DB, cfg: Config, msg, user, datos: bytes,
-                         tope: float | None = None) -> tuple[str, list[Hit], bool]:
+                         tope: float | None = None,
+                         primero: bool = True) -> tuple[str, list[Hit], bool]:
     """Lee la imagen y pasa el texto por los detectores: `(texto, hits, agotada)`.
 
     `agotada` = Tesseract no acabó a tiempo y no hay hits: no se sabe qué pone.
@@ -441,25 +448,29 @@ async def _leer_y_juzgar(db: DB, cfg: Config, msg, user, datos: bytes,
     texto, agotada = await ocr.leer_con_estado(datos, tope=tope)
     if texto:
         log.info("OCR: user=%s imagen con texto (%d caracteres)", user.id, len(texto))
-    hits = _juzgar_texto_de_imagen(db, cfg, msg, texto) if texto else []
+    hits = _juzgar_texto_de_imagen(db, cfg, msg, texto, primero) if texto else []
     # Si la primera no acabó, la segunda tampoco va a acabar: no se gasta otro tope
     # con el grupo esperando, se deja para el reintento.
-    if not any(hits) and not agotada:
+    puntos = sum(h.score for h in hits if h)
+    if puntos < cfg.ban_score and not agotada:
         # La foto de una pantalla, torcida o en modo oscuro (L68): se lee otra vez,
-        # enderezada e invertida. Solo si la primera no dio nada: así nunca se pierde
-        # un hit que ya salía, y la imagen normal no paga una segunda lectura.
+        # enderezada e invertida. También si la primera dio algo pero no llega a ban
+        # (L74: la misma foto daba 90 tal cual y 120 enderezada, y entre una y otra
+        # está que la cuenta pueda volver). Se queda con la que más suma: así nunca
+        # se pierde un hit que ya salía.
         texto2, agotada = await ocr.leer_con_estado(datos, preparar=True, tope=tope)
         if texto2:
-            hits2 = _juzgar_texto_de_imagen(db, cfg, msg, texto2)
+            hits2 = _juzgar_texto_de_imagen(db, cfg, msg, texto2, primero)
             log.info("OCR: user=%s imagen enderezada con texto (%d caracteres)",
                      user.id, len(texto2))
-            if any(hits2) or not texto:
+            if sum(h.score for h in hits2 if h) > puntos or not texto:
                 texto, hits = texto2, hits2
     return texto, hits, agotada and not any(hits)
 
 
 async def _reintentar_imagen_aparte(context, db: DB, cfg: Config, msg, user,
-                                    datos: bytes) -> None:
+                                    datos: bytes, primero: bool = True,
+                                    vuelta: dict | None = None) -> None:
     """La imagen que no dio tiempo a leer, otra vez y sin prisa (L73).
 
     Caso real (8-dic-2026, Windows 10): con la máquina saturada Tesseract agotó sus
@@ -476,7 +487,7 @@ async def _reintentar_imagen_aparte(context, db: DB, cfg: Config, msg, user,
     try:
         async with cerrojo:          # de una en una: la máquina ya va cargada
             texto, hits, agotada = await _leer_y_juzgar(
-                db, cfg, msg, user, datos, tope=ocr.TIMEOUT_REINTENTO_S)
+                db, cfg, msg, user, datos, tope=ocr.TIMEOUT_REINTENTO_S, primero=primero)
     except Exception as exc:  # noqa: BLE001 — una tarea de fondo no puede tumbar nada
         log.warning("OCR: fallo en el reintento user=%s: %s", user.id, exc, exc_info=True)
         return
@@ -504,6 +515,10 @@ async def _reintentar_imagen_aparte(context, db: DB, cfg: Config, msg, user,
         return
     decision = decide(reales, cfg.ban_score, cfg.kick_score, cfg.mute_score,
                       cfg.first_msg_attack_action, is_first_msg_attack=False)
+    # El veterano que vuelve tras meses callado, igual que en la ruta (L74).
+    if (decision.action == "ban" and vuelta is not None and await _robada_por_imagen(
+            context, db, cfg, msg, user, reales, cfg.ban_score, vuelta)):
+        return
     if (decision.action in ("ban", "kick") and trust < cfg.mute_score
             and not _modo_suave(db, msg.chat_id, cfg) and not llm_veto.activo(cfg)):
         log.info("OCR: user=%s acción %s tras el reintento (reglas=%s)",
@@ -518,9 +533,80 @@ async def _reintentar_imagen_aparte(context, db: DB, cfg: Config, msg, user,
                                 t("hdl.ocr_duda_tarde", puntos=puntos))
 
 
+async def _robada_por_imagen(context, db: DB, cfg: Config, msg, user, real: list[Hit],
+                             ban_score: int, vuelta: dict) -> bool:
+    """El veterano que vuelve tras meses callado con una imagen de ban: cuenta robada (L74).
+
+    Caso real (9-dic-2026, Windows 10): una cuenta con 58 mensajes antiguos y confianza
+    90 publicó la foto del timo del casino. Leída, daba para ban, pero la confianza la
+    protegía: y la confianza es justo lo que le han robado. Decisión del admin: se
+    trata como la cuenta robada que aparece con la bio de spam (ban en todos los
+    grupos, aviso en el grupo y privado con «Bien baneada / Desbanear»).
+
+    `vuelta` es lo que había antes de volver (`cuenta_robada.vuelta`): la foto puede
+    no ser el primer mensaje de la vuelta, si antes saludó.
+
+    True si la ha tratado. False = sigue la ruta normal (y con confianza, eso es un
+    aviso al admin): la imagen sola no llega a ban, no es un veterano, es admin, o no
+    se sabe cuánto llevaba callada. Sin saberlo no se banea a un veterano.
+    """
+    de_imagen = [h for h in real if (h.payload or {}).get("de_imagen")]
+    puntos = sum(h.score for h in de_imagen)
+    escritos = int(vuelta["escritos"])
+    if puntos < ban_score or not cuenta_robada.es_veterano(db, user.id, sin_contar=escritos):
+        return False
+    if await _is_admin_of_chat(context, msg.chat_id, user.id):
+        return False
+    reporter_ = context.bot_data.get("reporter")
+    client = reporter_.get_client() if reporter_ else None
+    try:
+        ultimo = await asyncio.wait_for(cuenta_robada.ultimo_antes_de(
+            client, db, msg.chat_id, user.id, vuelta["msg_id"], vuelta["previo_ts"]), 15.0)
+    except Exception as exc:  # noqa: BLE001 — incluye el TimeoutError del tope
+        log.debug("cuenta robada por imagen: sin historial de %s: %s", user.id, exc)
+        ultimo = None
+    if ultimo is None or time.time() - ultimo < cuenta_robada.SILENCIO_MIN_S:
+        log.info("cuenta robada por imagen: user=%s NO se trata como robada (%s)", user.id,
+                 "no se sabe cuánto llevaba callada" if ultimo is None else "escribía hace poco")
+        return False
+    texto = next(((h.payload or {}).get("texto_imagen") for h in de_imagen), "") or ""
+    motivo = (rule_explain.explain("+".join(h.rule for h in de_imagen),
+                                   {h.rule: h.payload for h in de_imagen})
+              or " | ".join(h.reason for h in de_imagen))
+    msgs, _warns = db.historial(user.id)
+    log.info("cuenta robada por imagen: user=%s chat=%s msg=%s %d puntos, callada desde %s",
+             user.id, msg.chat_id, msg.message_id, puntos, fechas.dia(ultimo) if ultimo else "?")
+    # La copia al privado va ANTES del ban: su limpieza se lleva el mensaje (L55).
+    if cfg.admin_notify_chat_id and not cfg.shadow:
+        try:
+            await context.bot.copy_message(
+                chat_id=cfg.admin_notify_chat_id, from_chat_id=msg.chat_id,
+                message_id=msg.message_id,
+                disable_notification=notify_prefs.sin_sonido(db, importante=False),
+            )
+        except TelegramError as exc:
+            log.warning("cuenta robada por imagen: copia al aviso fallo chat=%s msg=%s: %s",
+                        msg.chat_id, msg.message_id, exc)
+    await cuenta_robada.expulsar(
+        context, db, cfg,
+        {"chat_id": msg.chat_id, "title": msg.chat.title,
+         "username": getattr(msg.chat, "username", None)},
+        user, texto, motivo, puntos, max(0, msgs - escritos), ultimo,
+        via="imagen", message_id=msg.message_id,
+    )
+    if not cfg.shadow:
+        try:        # por si la limpieza del ban no lo tenía apuntado
+            await context.bot.delete_message(chat_id=msg.chat_id, message_id=msg.message_id)
+        except TelegramError as exc:
+            log.debug("cuenta robada por imagen: el mensaje ya no estaba: %s", exc)
+    return True
+
+
 async def _hits_de_la_imagen(context, db: DB, cfg: Config, msg, user,
                              avisar: bool = True,
-                             diferido: list | None = None) -> list[Hit]:
+                             diferido: list | None = None,
+                             primero: bool = True,
+                             vuelta: dict | None = None) -> list[Hit]:
     """Pasa el texto que el OCR saca de la imagen por los detectores de contenido.
 
     Devuelve los hits tal cual, sin inventar ninguna regla propia: si el cartel
@@ -558,7 +644,7 @@ async def _hits_de_la_imagen(context, db: DB, cfg: Config, msg, user,
     except Exception as exc:  # noqa: BLE001 — incluye el TimeoutError del tope
         log.debug("OCR: no se pudo descargar la imagen: %s", exc)
         return []
-    texto, hits, agotada = await _leer_y_juzgar(db, cfg, msg, user, datos)
+    texto, hits, agotada = await _leer_y_juzgar(db, cfg, msg, user, datos, primero=primero)
     if agotada:
         # No se sabe qué pone (L73). No se recuerda como leída, ni se avisa de «imagen
         # sin letras»: se reintenta aparte, y ese reintento decide o avisa.
@@ -568,7 +654,8 @@ async def _hits_de_la_imagen(context, db: DB, cfg: Config, msg, user,
         # lanza un segundo reintento. El reintento escribe encima lo que lea.
         _recordar_lectura(clave, [])
         context.application.create_task(
-            _reintentar_imagen_aparte(context, db, cfg, msg, user, datos), update=None)
+            _reintentar_imagen_aparte(context, db, cfg, msg, user, datos, primero, vuelta),
+            update=None)
         return []
     _recordar_lectura(clave, hits if texto else [])
     if not texto:
@@ -1988,6 +2075,12 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     # cuentas dormidas que reaparecen mencionando un bot (cuenta hackeada).
     prev_seen = db.get_seen(chat_id, user.id)
     prev_last_ts = (prev_seen["last_msg_ts"] if prev_seen else None)
+    # ¿Vuelve tras meses sin escribir? (L74). Con la fila de ANTES de apuntar este
+    # mensaje, y le dura un día. Una edición no es volver.
+    _vuelta = None if update.edited_message is not None else cuenta_robada.vuelta(
+        context.bot_data.setdefault("_vueltas", {}), chat_id, user.id, prev_seen, msg.message_id,
+        msg.date.timestamp() if getattr(msg, "date", None) else time.time())
+    vuelve_callado = _vuelta is not None
     dormant_hit = dormant_bot_det.check(msg, last_msg_ts=prev_last_ts)
     if dormant_hit:
         log.info("dormant_bot_mention user=%s chat=%s → ban: %s",
@@ -2426,11 +2519,16 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     #
     # Solo en primeros mensajes con imagen y sin texto propio: es donde llega este
     # spam, y así el coste queda en unos 2 casos al día (~1 s de CPU).
+    #
+    # Y la de quien vuelve tras meses callado (L74): es la cuenta robada de un
+    # veterano. Medido el 9-dic-2026: de 18 personas con historial que escribieron en
+    # 5 días, 5 volvían de un silencio así. No es «cada foto del grupo».
     _aviso_imagen: list = []
-    if is_first and not (msg.text or msg.caption) and (msg.photo or msg.document):
+    if (is_first or vuelve_callado) and not (msg.text or msg.caption) and (msg.photo or msg.document):
         try:
             hits += await _hits_de_la_imagen(context, db, cfg, msg, user,
-                                             diferido=_aviso_imagen)
+                                             diferido=_aviso_imagen, primero=is_first,
+                                             vuelta=_vuelta)
         except Exception as exc:  # noqa: BLE001 — una mejora opcional nunca tumba nada
             log.warning("OCR: fallo leyendo la imagen: %s", exc, exc_info=True)
 
@@ -2595,6 +2693,12 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     if decision.action == "noop":
         await _soltar_aviso_imagen(context, db, cfg, msg, user, _aviso_imagen)
         await errata_mencion.sugerir(context, db, cfg, msg, _erratas)
+
+    # El veterano callado que vuelve con una imagen de ban no pasa por la confianza:
+    # es una cuenta robada (L74). Si no se puede saber, sigue la ruta de siempre.
+    if (decision.action == "ban" and vuelve_callado
+            and await _robada_por_imagen(context, db, cfg, msg, user, real, _ban_s, _vuelta)):
+        return
 
     # ESCRIBIR PRONTO no castiga a quien el bot ya da por legítimo. Caso real
     # (6-oct-2026, Windows 11): «Saizor», cuenta de 2.885 días con 20 fotos (al
