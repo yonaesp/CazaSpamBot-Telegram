@@ -7,6 +7,7 @@ la fecha.
 
 ## Sin publicar · 2026-12-09 · Encuestas y vistas previas, listas caídas, un contador de copias, el casino en una foto y la cuenta robada que lo publica
 
+- Si alguien bloquea al bot por privado, ya no te llega «Perdí acceso a un grupo». Ese privado tampoco sale en `/chats`.
 - El bot lee el texto de las encuestas, las listas de tareas y los lugares, y la dirección de la vista previa cuando no
   está escrita en el mensaje. Lo juzgan las mismas reglas de siempre. Publicar una encuesta no cuenta como sospechoso.
 - Si lols.bot o CAS no contestan tres veces seguidas, el bot deja de preguntarles cinco minutos. Antes, cada entrada y

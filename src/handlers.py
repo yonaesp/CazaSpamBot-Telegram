@@ -19,7 +19,7 @@ from telegram import (
     MessageEntity,
     Update,
 )
-from telegram.constants import ChatMemberStatus
+from telegram.constants import ChatMemberStatus, ChatType
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
@@ -993,6 +993,16 @@ async def on_my_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     chat = cmu.chat
     old = cmu.old_chat_member
     new = cmu.new_chat_member
+    # Un privado no es un grupo: «kicked» ahí es que esa persona ha bloqueado al bot,
+    # y «member», que lo ha desbloqueado. No se pierde nada que moderar. Caso real
+    # (10-dic-2026): alguien escribió por privado, recibió el mensaje de «el bot es de
+    # código abierto» y lo bloqueó dos veces; cada bloqueo llegó como «Perdí acceso a
+    # un grupo: me han BANEADO de 7536503030», con su id como si fuera el grupo.
+    if chat.type == ChatType.PRIVATE:
+        log.info("privado: user=%s (%s) %s al bot", chat.id,
+                 getattr(cmu.from_user, "username", None) or "?",
+                 "bloquea" if new.status == ChatMemberStatus.BANNED else "desbloquea")
+        return
     am_admin = new.status in (ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER)
     db.upsert_bot_chat(
         chat_id=chat.id,
@@ -1925,6 +1935,8 @@ async def _ensure_chat_registered(context: ContextTypes.DEFAULT_TYPE, db: DB, ch
     donde el bot ya era admin antes de que el bot se levantara.
     """
     if chat.id in context.bot_data.setdefault("_chat_cache", set()):
+        return
+    if getattr(chat, "type", None) == ChatType.PRIVATE:      # un privado no es un chat que moderar
         return
     try:
         me = await context.bot.get_chat_member(chat_id=chat.id, user_id=context.bot.id)

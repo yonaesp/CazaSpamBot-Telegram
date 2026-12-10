@@ -603,8 +603,11 @@ class DB:
         return [r["chat_id"] for r in rows]
 
     def all_chats(self) -> list[sqlite3.Row]:
+        """Los grupos y canales donde está o estuvo el bot. Sin privados: hasta el
+        10-dic-2026 se apuntaba también el de quien bloqueaba al bot."""
         with self._cur() as c:
-            return c.execute("SELECT * FROM bot_chats ORDER BY title").fetchall()
+            return c.execute("SELECT * FROM bot_chats WHERE type IS NOT 'private' "
+                             "ORDER BY title").fetchall()
 
     # ------------- seen_users -------------
 

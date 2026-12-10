@@ -1,6 +1,6 @@
 # CazaSpamBot — Bot Antispam Telegram
 
-Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~29.000 LOC en `src/`, Podman, **2433 tests**, 29 detectores (un módulo cada uno en `src/detectors/`).
+Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~29.000 LOC en `src/`, Podman, **2437 tests**, 29 detectores (un módulo cada uno en `src/detectors/`).
 
 > **Estado: PRODUCCIÓN.** No es un esqueleto. Cualquier cambio afecta grupos reales con miles de usuarios. **Investiga > Confirma > Actúa.**
 
@@ -26,7 +26,7 @@ La cuenta secundaria no entra en grupos ajenos (`cuenta_secundaria.py`, al arran
 - `MODERATED_CHAT_IDS` (CSV de chat_ids) o, vacío, autodescubrimiento. Las cuatro puertas (join, mensaje, reacción, canal) pasan por `_se_modera`: la lista explícita si la hay; si no, ser **admin con permiso de restringir** (`db.puede_moderar`). Un test impide usar `cfg.is_moderated` a pelo en una puerta: daba True en cualquier chat, y un grupo ajeno metía bans en la federación (L2); tampoco se pasa como filtro de «grupo propio» (`link_reader`, `external_reply`): sin lista explícita descartaba todo destino y `link_target_spam` y `external_quote_channel` no saltaron nunca hasta el 7-nov (hay test con `ast`) (L57).
 - **Federación**: ban en uno = ban en todos (`federation.py`). No hay primitiva nativa; se itera `banChatMember` sobre los chats donde el bot es admin.
 - `_is_admin_of_chat` cae del lado seguro («se asume admin, no se actúa») si no puede comprobar, salvo `Member not found` (`_no_es_miembro`), que es «no admin»: por eso 7 spammers fichados se libraron 113 veces (L4).
-- Un privado o `/start` de quien no es admin de ningún grupo recibe que el bot es de código abierto, que en su grupo no funcionará y el enlace a GitHub, una vez al día por persona (`publico.py`; `REPO_URL=` vacío lo apaga). La descripción del perfil (es/en) se pone al arrancar solo si cambia (L3).
+- Un privado o `/start` de quien no es admin de ningún grupo recibe que el bot es de código abierto, que en su grupo no funcionará y el enlace a GitHub, una vez al día por persona (`publico.py`; `REPO_URL=` vacío lo apaga). La descripción del perfil (es/en) se pone al arrancar solo si cambia (L3). En un privado, `my_chat_member` «kicked» es que esa persona bloquea al bot: una línea de log, sin aviso de «Perdí acceso a un grupo» ni fila en `bot_chats`; `all_chats()` no devuelve privados (hay test) (L75).
 
 ## Stack
 
@@ -281,4 +281,4 @@ GitHub guarda solo 14 días: `scripts/traffic_log.py` los acumula en `traffic/hi
 
 Lo nuevo va en su apartado temático de este fichero como invariante de 1-3 líneas (qué no hacer, el número medido, el test que lo fija), nunca al final por fecha. El relato (el caso, la medida, lo que se probó) va a `docs/lecciones.md` como lección nueva, con su línea en el índice, y aquí se cita con `(Ln)`. Un procedimiento de varios pasos que se usa a veces, a una skill en `.claude/skills/`. Las preferencias del admin y el estado del trabajo, a la memoria.
 
-*Actualizado: 2026-12-09 — 29 detectores, 2433 tests, 1.308 claves por idioma.*
+*Actualizado: 2026-12-10 — 29 detectores, 2437 tests, 1.308 claves por idioma.*

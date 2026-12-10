@@ -80,6 +80,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L72](#l72) · Una lista externa caída frenaba a todo el bot, y una prueba que no probaba nada
 - [L73](#l73) · El casino otra vez: expulsión en vez de ban, y una foto que no dio tiempo a leer
 - [L74](#l74) · La cuenta robada de un veterano publica el timo en una foto, y la confianza la protegía
+- [L75](#l75) · Alguien bloquea al bot por privado y llega «Perdí acceso a un grupo»
 
 ---
 
@@ -2026,3 +2027,25 @@ tras meses callada se mira como nueva. Y arreglar un caso no es arreglar su clas
 recién llegado y dos horas después entró por la cuenta de un veterano. Antes de cerrar un arreglo, preguntarse por qué
 otras puertas entra lo mismo. Tests: `tests/test_robada_imagen_l74.py` y la escena «El veterano callado que vuelve con el
 timo en una foto» de `scripts/simular.py`.
+
+## L75 · Alguien bloquea al bot por privado y llega «Perdí acceso a un grupo»
+
+**El caso (10-dic-2026).** Una persona escribió al bot por privado y recibió el mensaje de «el bot es de código
+abierto» (`publico.py`). A los 75 s lo bloqueó, a los 3 min lo desbloqueó y a los 17 s lo volvió a bloquear. Al admin le
+llegó dos veces «⚠️ Perdí acceso a un grupo: me han BANEADO de 7536503030 · Por: @… (7536503030)». El número era el id
+de la persona, el mismo en el grupo y en el autor. Preguntó: «¿El bot sigue en algunos grupos ajenos?».
+
+**Lo que se midió.**
+- Telegram manda el bloqueo de un privado como `my_chat_member` con estado «kicked», y el desbloqueo como «member». En
+  un privado el `chat.id` es el de la persona y no hay título. `on_my_chat_member` no miraba el tipo de chat: lo trataba
+  como un grupo, lo apuntaba en `bot_chats` y avisaba de que lo habían echado.
+- `bot_chats` tenía 5 privados apuntados así. Salían en `/chats` como «❌ … (private) sin permisos».
+- En qué grupos está el bot de verdad, preguntado a Telegram: los 4 propios, admin y con permiso de restringir. Los otros
+  3 supergrupos de `bot_chats` (dos ajenos del 25-sep y uno de mayo) dan «Chat not found»: ya no está en ellos.
+
+**El arreglo.** En un privado, `on_my_chat_member` deja una línea `privado: user=… bloquea/desbloquea al bot` y vuelve,
+sin aviso ni fila. `_ensure_chat_registered` tampoco apunta un privado. `all_chats()` no devuelve privados, así que los 5
+viejos dejan de salir sin borrar nada.
+
+**La regla.** Un update que se llama igual en un grupo y en un privado no significa lo mismo en los dos: antes de
+avisar, mirar el tipo de chat. Tests: `tests/test_privado_bloqueo.py`.
