@@ -5,7 +5,7 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
-## Sin publicar · 2026-12-09 · Encuestas y vistas previas, listas caídas, un contador de copias, el casino en una foto y la cuenta robada que lo publica
+## v1.7.0 · 2026-12-11 · Encuestas y vistas previas, listas caídas, un contador de copias, el casino en una foto y la cuenta robada que lo publica
 
 - Si alguien bloquea al bot por privado, ya no te llega «Perdí acceso a un grupo». Ese privado tampoco sale en `/chats`.
 - El bot lee el texto de las encuestas, las listas de tareas y los lugares, y la dirección de la vista previa cuando no
