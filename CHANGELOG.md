@@ -5,7 +5,7 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
-## Sin publicar · 2026-12-09 · Encuestas y vistas previas, listas caídas, un contador de copias, el casino en una foto y la cuenta robada que lo publica
+## v1.7.0 · 2026-12-11 · Encuestas y vistas previas, listas caídas, un contador de copias, el casino en una foto y la cuenta robada que lo publica
 
 - El bot lee el texto de las encuestas, las listas de tareas y los lugares, y la dirección de la vista previa cuando no
   está escrita en el mensaje. Lo juzgan las mismas reglas de siempre. Publicar una encuesta no cuenta como sospechoso.
