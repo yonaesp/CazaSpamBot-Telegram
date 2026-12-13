@@ -27,7 +27,7 @@ from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
 from . import borrado_diferido
-from . import notify_prefs, revisiones, user_signals
+from . import equipo, notify_prefs, revisiones, user_signals
 from .db import DB
 from .detectors.unicode_script import non_allowed_ratio
 from .i18n import current_lang, t
@@ -926,8 +926,8 @@ async def _send_suspicious_review(context, db, cfg, chat, user, reasons, sig) ->
         + t("review.footer")
     )
     try:
-        enviado = await context.bot.send_message(
-            chat_id=cfg.admin_notify_chat_id, text=text, parse_mode="HTML",
+        enviado = await equipo.enviar(
+            context.bot, db, cfg, chat.id, text=text, parse_mode="HTML",
             reply_markup=kb, disable_web_page_preview=True,
             disable_notification=notify_prefs.sin_sonido(db, importante=False),
         )
@@ -1639,8 +1639,8 @@ async def avisar_han_mudo(context, db, cfg, chat, user, sig) -> None:
     texto = t("han.muted_review", name=_html.escape(etiqueta), uid=user.id,
               chat=_html.escape(str(chat.title or chat.id))) + extra
     try:
-        enviado = await context.bot.send_message(
-            chat_id=cfg.admin_notify_chat_id, text=texto, parse_mode="HTML",
+        enviado = await equipo.enviar(
+            context.bot, db, cfg, chat.id, text=texto, parse_mode="HTML",
             reply_markup=build_muted_review_keyboard(chat.id, user.id),
             disable_web_page_preview=True,
             disable_notification=notify_prefs.sin_sonido(db, importante=True),

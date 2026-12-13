@@ -45,12 +45,16 @@ def _envios_al_admin():
             if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             for node in ast.walk(fn):
-                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                        and node.func.attr in ("send_message", "copy_message", "send_photo",
-                                               "send_document", "forward_message")):
-                    kw = {k.arg: k.value for k in node.keywords if k.arg}
-                    if "chat_id" in kw and ast.unparse(kw["chat_id"]) in DESTINOS_ADMIN:
-                        yield f.name, fn.name, node.lineno, kw.get("disable_notification")
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+                    continue
+                kw = {k.arg: k.value for k in node.keywords if k.arg}
+                # `equipo.enviar` manda al destino de siempre y a su equipo (L76).
+                if ast.unparse(node.func) == "equipo.enviar":
+                    yield f.name, fn.name, node.lineno, kw.get("disable_notification")
+                elif (node.func.attr in ("send_message", "copy_message", "send_photo",
+                                         "send_document", "forward_message")
+                        and "chat_id" in kw and ast.unparse(kw["chat_id"]) in DESTINOS_ADMIN):
+                    yield f.name, fn.name, node.lineno, kw.get("disable_notification")
 
 
 def test_cada_aviso_al_admin_decide_si_suena():

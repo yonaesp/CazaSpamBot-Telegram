@@ -81,6 +81,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L73](#l73) · El casino otra vez: expulsión en vez de ban, y una foto que no dio tiempo a leer
 - [L74](#l74) · La cuenta robada de un veterano publica el timo en una foto, y la confianza la protegía
 - [L75](#l75) · Alguien bloquea al bot por privado y llega «Perdí acceso a un grupo»
+- [L76](#l76) · «Le he dado a nada y se queda el mensaje tal cual»: firmar cada decisión y avisar a más admins
 
 ---
 
@@ -1981,6 +1982,7 @@ devuelve lo mismo, el fallo es mudo. Un motivo que cubre tres timos con una fras
 comprueba «ban» no nota que falta una de dos señales que suman: se comprueban los puntos. Tests:
 `tests/test_casino_l73.py` y la escena «El casino en una foto» de `scripts/simular.py`.
 
+<a id="l74"></a>
 ## L74 · La cuenta robada de un veterano publica el timo en una foto, y la confianza la protegía
 
 **El caso (9-dic-2026).** Dos horas después de desplegar L73, el mismo timo en otro grupo (otra web, otro código). Esta
@@ -2028,6 +2030,7 @@ recién llegado y dos horas después entró por la cuenta de un veterano. Antes 
 otras puertas entra lo mismo. Tests: `tests/test_robada_imagen_l74.py` y la escena «El veterano callado que vuelve con el
 timo en una foto» de `scripts/simular.py`.
 
+<a id="l75"></a>
 ## L75 · Alguien bloquea al bot por privado y llega «Perdí acceso a un grupo»
 
 **El caso (10-dic-2026).** Una persona escribió al bot por privado y recibió el mensaje de «el bot es de código
@@ -2049,3 +2052,47 @@ viejos dejan de salir sin borrar nada.
 
 **La regla.** Un update que se llama igual en un grupo y en un privado no significa lo mismo en los dos: antes de
 avisar, mirar el tipo de chat. Tests: `tests/test_privado_bloqueo.py`.
+
+
+<a id="l76"></a>
+## L76 · «Le he dado a nada y se queda el mensaje tal cual»: firmar cada decisión y avisar a más admins
+
+**El caso (13-dic-2026).** Llegó «🤔 Algo que he dejado pasar» por una foto con una pregunta sobre un programa. El admin
+pulsó «Nada 👌» y el aviso se quedó igual, solo sin botones. Pidió dos cosas: que dijera «decidido por X el día X a la
+hora X», y que los avisos pudieran llegar a varios admins, porque sus grupos tienen más y solo los recibía él.
+
+**Lo que había.** Diez tipos de aviso con botones, cada uno con su forma de cerrarse: unos solo quitaban los botones
+(`_quitar_botones`), otros añadían «por el admin» y solo la cuenta robada decía el nombre. Todos los botones, salvo los
+de la cuenta robada, los podía pulsar solo `ADMIN_USER_ID`, también en el grupo de moderación de `ADMIN_NOTIFY_CHAT_ID`.
+
+**Lo que eligió el admin** (con `AskUserQuestion`): las dos vías a la vez, «Da ambas opciones». Una, él elige en el panel
+qué admins de sus grupos reciben los avisos por privado. Otra, el grupo de moderación, donde ahora deciden también sus
+admins. Y el ban de alguien del equipo, «En todos, como tú (Recomendado)»: federado.
+
+**El diseño (`src/equipo.py`).**
+- `equipo.enviar(bot, db, cfg, origen, …)` manda el aviso al destino de siempre exactamente como antes (devuelve su
+  mensaje y propaga el error) y después una copia a cada elegido que es admin de `origen` (comprobado con
+  `getChatMember`, 10 min de caché). Las copias no llevan los botones del dueño (silenciar, la tuerca de ajustes), se
+  tragan sus errores y quedan apuntadas con el principal en `avisos_copias`. Un `Forbidden` marca al elegido como «no ha
+  abierto el bot» (⚠️ en el panel) y `/start` lo quita.
+- Solo los avisos de moderación de un grupo pasan por ahí (15 funciones, fijadas por test). Los técnicos (errores,
+  versiones, CAS, la cuenta secundaria, permisos recortados) siguen siendo solo del dueño.
+- Al decidir: `puede_decidir` (el dueño; un admin del grupo de moderación si el aviso está allí; un elegido, en su
+  privado y si es admin del grupo del aviso, preguntado en ese momento), `reclamar` (la primera decisión gana, con
+  `INSERT OR IGNORE` en `avisos_decididos`; el segundo recibe «Ya lo decidió X» y su copia se pone al día) y `firmar`
+  (el aviso y todas sus copias con el resultado y «Lo decidió X el D a las H», sin botones; si no cabe, se quitan los
+  botones y la firma va en una respuesta callada).
+- Siguen siendo del dueño los avisos que vigilan a otros admins (ban manual, readmisión, bans en masa): el admin
+  vigilado recibiría el aviso sobre sí mismo. Y lo que cambia el bot para todos: con «Legítimo/Spam» del equipo se actúa
+  pero no se guarda muestra para el clasificador, y la tuerca de ajustes no sale en las copias.
+- El panel está en `/alertas` (también desde `/config` ▸ 🔔): «👥 Otros admins que los reciben», con los admins humanos
+  de los grupos del bot y cuántos grupos administra cada uno. Elegir o quitar se le dice al interesado por privado.
+
+**Lo que se probó.** 36 tests en `tests/test_equipo_l76.py`. Seis errores metidos a propósito (copias con los botones
+del dueño, dos decisiones, firmar solo el pulsado, copias a quien no es admin, el equipo enseñando al clasificador,
+decidir desde el chat de otro): los seis los caza la suite. Los meta-tests de sonido (`test_sonido_avisos`) y de copia y
+aviso por separado (`test_meta_avisos`, L55) reconocen ahora `equipo.enviar`: sin eso habrían pasado en verde sin mirar.
+
+**La regla.** Un aviso con botones se cierra con `equipo.reclamar` + `equipo.firmar`, nunca editándolo a mano: dejaría
+las copias de los demás con botones vivos. Un aviso de moderación nuevo va por `equipo.enviar`, nunca con `chat_id=
+cfg.admin_notify_chat_id` a pelo. Los dos los vigila un meta-test.

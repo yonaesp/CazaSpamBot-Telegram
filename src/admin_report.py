@@ -29,7 +29,7 @@ from telegram import Message
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
-from . import borrado_diferido, enlaces, notify_prefs, temas
+from . import borrado_diferido, enlaces, equipo, notify_prefs, temas
 from .db import DB
 from .i18n import t, variant_keys
 
@@ -150,8 +150,8 @@ async def handle_admin_mention(
         return
     if reported_msg_id:
         try:
-            await context.bot.copy_message(
-                chat_id=cfg.admin_notify_chat_id,
+            await equipo.enviar(
+                context.bot, db, cfg, msg.chat_id, "copy_message",
                 from_chat_id=msg.chat_id,
                 message_id=reported_msg_id,
                 disable_notification=notify_prefs.sin_sonido(db, importante=True),
@@ -179,8 +179,8 @@ async def handle_admin_mention(
         author_id=reported_user_id or "?",
     )
     try:
-        await context.bot.send_message(
-            chat_id=cfg.admin_notify_chat_id, text=ctx_text, parse_mode="HTML",
+        await equipo.enviar(
+            context.bot, db, cfg, msg.chat_id, text=ctx_text, parse_mode="HTML",
             disable_notification=notify_prefs.sin_sonido(db, importante=True),
         )
     except TelegramError as exc:

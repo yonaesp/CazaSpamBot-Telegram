@@ -5,8 +5,16 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
-## Sin publicar · 2026-12-10 · Un bloqueo por privado ya no es un grupo perdido
+## Sin publicar · 2026-12-13 · Más admins reciben los avisos, cada decisión dice quién la tomó y un bloqueo por privado ya no es un grupo perdido
 
+- Al pulsar un botón de un aviso, el aviso dice qué se decidió, quién lo decidió, el día y la hora. Antes solo se
+  quitaban los botones.
+- Puedes elegir qué admins de tus grupos reciben también los avisos por privado: `/alertas` ▸ «👥 Otros admins». Cada
+  uno recibe los de los grupos donde es admin, y nunca los técnicos (errores, versiones). Puede decidir con los botones
+  igual que tú, también banear en todos los grupos. Enseñar al bot, las palabras y los ajustes siguen siendo tuyos.
+- Cuando uno decide, el aviso de los demás se pone al día y pierde los botones. Si otro pulsa después, el bot le dice
+  quién lo decidió y no hace nada dos veces.
+- En el grupo de moderación (`ADMIN_NOTIFY_CHAT_ID`) pueden decidir ahora también los admins de ese grupo.
 - Si alguien bloquea al bot por privado, ya no te llega «Perdí acceso a un grupo». Ese privado tampoco sale en `/chats`.
 
 ## v1.7.0 · 2026-12-11 · Encuestas y vistas previas, listas caídas, un contador de copias, el casino en una foto y la cuenta robada que lo publica

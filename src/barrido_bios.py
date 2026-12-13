@@ -36,7 +36,7 @@ import time
 from telegram import InlineKeyboardMarkup
 from telegram.error import TelegramError
 
-from . import cuenta_robada, destinos, enlaces, fechas, link_reader, notify_prefs, revisiones, verification
+from . import cuenta_robada, destinos, enlaces, equipo, fechas, link_reader, notify_prefs, revisiones, verification
 from .config import Config
 from .db import DB
 from .detectors import bio_spam, link_target
@@ -227,8 +227,8 @@ async def _avisar(bot, db: DB, cfg: Config, chat, u, bio: str, score: int, motiv
         motivo=html.escape(motivo),
     )
     try:
-        enviado = await bot.send_message(
-            chat_id=cfg.admin_notify_chat_id, text=texto, parse_mode="HTML",
+        enviado = await equipo.enviar(
+            bot, db, cfg, chat_id, text=texto, parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([verification._rv_decide_row(chat_id, u.id)]),
             disable_web_page_preview=True,
             disable_notification=notify_prefs.sin_sonido(db, importante=True),

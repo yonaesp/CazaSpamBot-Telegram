@@ -9,7 +9,7 @@
 [![python-telegram-bot](https://img.shields.io/badge/PTB-22.8-26A5E4?logo=telegram&logoColor=white)](https://python-telegram-bot.org/)
 [![Telethon](https://img.shields.io/badge/Telethon-1.44-blueviolet)](https://docs.telethon.dev/)
 [![Languages](https://img.shields.io/badge/languages-es%20%7C%20en%20%7C%20add%20yours-orange)](src/locales/README.md)
-[![Tests](https://img.shields.io/badge/tests-2437%20passing-success)](#tests)
+[![Tests](https://img.shields.io/badge/tests-2473%20passing-success)](#tests)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 🌍 **English** · [**Español**](README.es.md)
@@ -319,6 +319,7 @@ Type **`/config`** in the group or in the bot's private chat and you get a panel
 
 - 🛡️ **Verification** with an "I'm human" button, 👋 **welcome** and 📜 **rules**, each one separately
 - 👁️ **Private alerts about suspicious profiles**, with three strictness levels
+- 👥 **More admins** (in 🔔 Alerts): pick which admins of your groups also get the alerts in private and decide with the buttons. Every decision shows who made it and when
 - 🔤 **Allowed alphabets**: shows which ones are actually written in your group
 - 🛡️ **Work and money strictness**: normal, soft or off
 - 🚫 **Blocked words**: before saving, it tells you how many real messages from your group would have matched
@@ -338,7 +339,7 @@ By default the group stays **clean and quiet**: no welcomes, no verification, an
 | What | Where |
 |---|---|
 | Groups to moderate | `MODERATED_CHAT_IDS` (empty = every group where it's an admin allowed to ban) |
-| Where your alerts go | `ADMIN_NOTIFY_CHAT_ID` (empty = your private chat; or a moderation group's `chat_id`) |
+| Where your alerts go | `ADMIN_NOTIFY_CHAT_ID` (empty = your private chat; or a moderation group's `chat_id`, where its admins can decide too) |
 | CAS strictness | `CAS_AUTOBAN_MIN`: `2` bans when confirmed in 2+ groups and asks you about the rest (recommended); `1`, on any signal |
 | CAS key *(optional)* | `CAS_API_KEY`. CAS requires an API key on every lookup. Sign in at [combot.org/u/settings](https://combot.org/u/settings) with your Telegram account and copy it. Without the key, the bot does not check CAS and tells you once in private |
 | Word list languages | `BLACKLIST_LANGS` (defaults to the bot's language + English, spam's lingua franca) |
@@ -426,7 +427,7 @@ Telling us about a legitimate member it banned is as useful as code: [CONTRIBUTI
 ## 🧪 Tests
 
 ```bash
-.venv/bin/python -m pytest tests/ -q     # 2437 tests
+.venv/bin/python -m pytest tests/ -q     # 2473 tests
 ```
 
 Every detector has tests for what it must catch **and what it must not**, built from real cases. A false positive is worse than a false negative.

@@ -23,6 +23,9 @@ class _Bot:
         return SimpleNamespace(status="administrator" if user_id in self.admins else "member",
                                user=SimpleNamespace(id=user_id, username=None, first_name="X"))
 
+    async def edit_message_text(self, chat_id, message_id, text, **kw):
+        self.editado = text   # la firma edita por el bot, también las copias (L76)
+
     async def unban_chat_member(self, chat_id, user_id, only_if_banned=False):
         self.desbaneos.append((chat_id, user_id))
 
@@ -31,7 +34,7 @@ class _Q:
     def __init__(self, data, quien):
         self.data = data
         self.from_user = SimpleNamespace(id=quien, first_name="Ana")
-        self.message = SimpleNamespace(text_html="🔒 aviso")
+        self.message = SimpleNamespace(chat_id=DUENO, message_id=77, text_html="🔒 aviso")
         self.respuestas: list = []
         self.editado = None
 
@@ -52,7 +55,9 @@ def _db(tmp_path) -> DB:
 def _pulsar(db, bot, data, quien):
     q = _Q(data, quien)
     ctx = SimpleNamespace(bot=bot, bot_data={"cfg": CFG, "db": db})
+    bot.editado = None
     asyncio.run(cr.on_callback(SimpleNamespace(callback_query=q), ctx))
+    q.editado = bot.editado
     return q
 
 
@@ -68,13 +73,13 @@ def test_el_dueno_desbanea_desde_el_privado(tmp_path):
     bot = _Bot()
     q = _pulsar(db, bot, f"robada:unban:{CHAT}:8", DUENO)
     assert not db.is_banned(8) and (CHAT, 8) in bot.desbaneos
-    assert "Desbaneada por Ana" in q.editado
+    assert "Desbaneada" in q.editado and "Lo decidió Ana el " in q.editado
 
 
 def test_un_admin_del_grupo_tambien_puede_decidir(tmp_path):
     db = _db(tmp_path)
     q = _pulsar(db, _Bot(), f"robada:ok:{CHAT}:8", 501)
-    assert db.is_banned(8) and "Confirmado por Ana" in q.editado
+    assert db.is_banned(8) and "Bien baneada" in q.editado and "Lo decidió Ana" in q.editado
 
 
 def test_quien_no_es_admin_no_puede(tmp_path):

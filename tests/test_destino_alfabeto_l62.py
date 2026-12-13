@@ -226,12 +226,16 @@ def test_todo_aviso_con_los_botones_de_revision_se_apunta():
     for path in sorted(SRC.glob("*.py")):
         for fn in _funciones(path):
             llamadas = _llamadas(fn)
-            if llamadas & TECLADOS and "send_message" in llamadas:
+            # Por `equipo.enviar` desde L76: el aviso del dueño y las copias de su equipo.
+            if llamadas & TECLADOS and llamadas & {"send_message", "enviar"}:
                 vistos.append(fn.name)
                 assert "apuntar" in llamadas, f"{path.name}:{fn.name} manda el aviso y no lo apunta"
     assert sorted(vistos) == ["_avisar", "_send_suspicious_review", "avisar_han_mudo"], vistos
 
 
 def test_quien_decide_con_el_boton_olvida_ese_aviso():
+    """Lo olvida `equipo.firmar`, en el aviso y en todas sus copias (L76)."""
     fn = next(f for f in _funciones(SRC / "admin.py") if f.name == "on_suspicious_review_callback")
-    assert "olvidar_revision" in _llamadas(fn)
+    assert "firmar" in _llamadas(fn)
+    firmar = next(f for f in _funciones(SRC / "equipo.py") if f.name == "firmar")
+    assert "olvidar_revision" in _llamadas(firmar)

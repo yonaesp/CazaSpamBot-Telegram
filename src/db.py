@@ -273,6 +273,29 @@ CREATE TABLE IF NOT EXISTS avisos_admin (
     PRIMARY KEY (chat_id, user_msg_id)
 );
 
+-- Avisos de moderación repartidos a varios admins (L76): el principal (el de
+-- ADMIN_NOTIFY_CHAT_ID) y sus copias, para firmarlos todos a la vez al decidir.
+CREATE TABLE IF NOT EXISTS avisos_copias (
+    principal_chat INTEGER NOT NULL,
+    principal_msg  INTEGER NOT NULL,
+    chat_id        INTEGER NOT NULL,
+    message_id     INTEGER NOT NULL,
+    ts             REAL NOT NULL,
+    PRIMARY KEY (chat_id, message_id)
+);
+CREATE INDEX IF NOT EXISTS idx_avisos_copias_principal ON avisos_copias(principal_chat, principal_msg);
+
+-- Quién decidió cada aviso con botones y qué se le añadió (la primera decisión gana).
+CREATE TABLE IF NOT EXISTS avisos_decididos (
+    chat_id     INTEGER NOT NULL,
+    message_id  INTEGER NOT NULL,
+    por         INTEGER NOT NULL,
+    nombre      TEXT,
+    texto       TEXT,
+    ts          REAL NOT NULL,
+    PRIMARY KEY (chat_id, message_id)
+);
+
 CREATE TABLE IF NOT EXISTS weekly_msg_log (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     chat_id     INTEGER NOT NULL,
@@ -1806,6 +1829,49 @@ class DB:
                 c.execute("DELETE FROM avisos_admin WHERE chat_id=? AND user_msg_id=?",
                           (chat_id, user_msg_id))
         return row
+
+    # ------------- avisos repartidos al equipo (L76) -------------
+
+    def apuntar_copias(self, principal_chat: int, principal_msg: int,
+                       copias: list[tuple[int, int]]) -> None:
+        """Apunta el aviso principal y sus copias como un solo aviso."""
+        ahora = time.time()
+        filas = [(principal_chat, principal_msg, principal_chat, principal_msg, ahora)]
+        filas += [(principal_chat, principal_msg, c, m, ahora) for c, m in copias]
+        with self._cur() as c:
+            c.executemany("INSERT OR REPLACE INTO avisos_copias (principal_chat, principal_msg, "
+                          "chat_id, message_id, ts) VALUES (?, ?, ?, ?, ?)", filas)
+
+    def principal_de_aviso(self, chat_id: int, message_id: int) -> tuple[int, int] | None:
+        with self._cur() as c:
+            row = c.execute("SELECT principal_chat, principal_msg FROM avisos_copias "
+                            "WHERE chat_id=? AND message_id=?", (chat_id, message_id)).fetchone()
+        return (row[0], row[1]) if row else None
+
+    def copias_de_aviso(self, principal_chat: int, principal_msg: int) -> list[tuple[int, int]]:
+        """Todos los mensajes del aviso, el principal incluido ([] si no tuvo copias)."""
+        with self._cur() as c:
+            filas = c.execute("SELECT chat_id, message_id FROM avisos_copias "
+                              "WHERE principal_chat=? AND principal_msg=? ORDER BY ts, chat_id",
+                              (principal_chat, principal_msg)).fetchall()
+        return [(r[0], r[1]) for r in filas]
+
+    def reclamar_aviso(self, chat_id: int, message_id: int, por: int, nombre: str,
+                       ts: float) -> sqlite3.Row | None:
+        """Apunta quién decide. None si es el primero; si no, la fila de quien ya decidió."""
+        with self._cur() as c:
+            n = c.execute("INSERT OR IGNORE INTO avisos_decididos (chat_id, message_id, por, "
+                          "nombre, ts) VALUES (?, ?, ?, ?, ?)",
+                          (chat_id, message_id, por, nombre, ts)).rowcount
+            if n:
+                return None
+            return c.execute("SELECT * FROM avisos_decididos WHERE chat_id=? AND message_id=?",
+                             (chat_id, message_id)).fetchone()
+
+    def firmar_aviso(self, chat_id: int, message_id: int, texto: str) -> None:
+        with self._cur() as c:
+            c.execute("UPDATE avisos_decididos SET texto=? WHERE chat_id=? AND message_id=?",
+                      (texto, chat_id, message_id))
 
     def errata_pendiente(self, chat_id: int, user_msg_id: int) -> tuple[int, list] | None:
         """(bot_msg_id, [[escrito, sugerido], …]) si ese mensaje tiene una sugerencia viva."""

@@ -42,7 +42,7 @@ from collections import deque
 
 from telegram.error import TelegramError
 
-from . import notify_prefs
+from . import equipo, notify_prefs
 from .i18n import t
 
 log = logging.getLogger(__name__)
@@ -123,8 +123,8 @@ async def avisar(context, cfg, chat_id: int, chat_title: str | None) -> None:
     st["avisado"][chat_id] = ahora
     import html as _h
     try:
-        await context.bot.send_message(
-            chat_id=destino,
+        await equipo.enviar(
+            context.bot, context.bot_data.get("db"), cfg, chat_id,
             text=t("antiraid.aviso",
                    chat=_h.escape(str(chat_title or chat_id)),
                    n=entradas_en_ventana(context, chat_id),

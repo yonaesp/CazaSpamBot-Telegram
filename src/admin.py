@@ -40,6 +40,9 @@ async def cmd_start_entrada(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     u = update.effective_user
     if not u:
         return
+    from . import equipo
+    if await equipo.al_abrir(context, u.id):
+        await update.effective_message.reply_text(t("eq.abierto"), parse_mode="HTML")
     if permissions.is_bot_admin(context, u.id) or await permissions.is_chat_admin_any(context, u.id):
         await cmd_start(update, context)
         return
@@ -1148,6 +1151,10 @@ def _alertas_keyboard(db: DB, cfg: Config):
         estado = t("alerts.b.on") if on else t("alerts.b.off")
         rows.append([InlineKeyboardButton(f"{estado} · {notify_prefs.label(key)}",
                                           callback_data=f"npref:tog:{key}")])
+    # Quién más los recibe y decide (L76): una sola fila, con cuántos hay.
+    from . import equipo
+    rows.append([InlineKeyboardButton(t("eq.b.panel", n=len(equipo.elegidos(db))),
+                                      callback_data="npref:eq:")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -1160,6 +1167,34 @@ async def cmd_alertas(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         t("alerts.panel"),
         parse_mode="HTML", reply_markup=_alertas_keyboard(db, cfg),
     )
+
+
+async def _panel_equipo(q, context, db: DB, cfg: Config, action: str, key: str) -> None:
+    """Submenú de /alertas: qué admins de tus grupos reciben los avisos y deciden (L76)."""
+    from . import equipo
+    if action == "eqv":
+        await q.answer()
+        try:
+            await q.edit_message_text(t("alerts.panel"), parse_mode="HTML",
+                                      reply_markup=_alertas_keyboard(db, cfg))
+        except TelegramError:
+            pass
+        return
+    if action == "eqt":
+        if not key.isdigit():
+            await q.answer(t("alerts.unknown"))
+            return
+        await q.answer(await equipo.cambiar(context.bot, db, cfg, int(key), q.from_user),
+                       show_alert=True)
+    else:
+        await q.answer()
+    gente = await equipo.candidatos(context.bot, db, cfg)
+    try:
+        await q.edit_message_text(equipo.texto_panel(db, cfg), parse_mode="HTML",
+                                  reply_markup=equipo.teclado(db, gente),
+                                  disable_web_page_preview=True)
+    except TelegramError as exc:
+        log.debug("panel del equipo: %s", exc)
 
 
 async def on_notifpref_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1175,6 +1210,9 @@ async def on_notifpref_callback(update: Update, context: ContextTypes.DEFAULT_TY
     parts = q.data.split(":")
     action = parts[1] if len(parts) > 1 else ""
     key = parts[2] if len(parts) > 2 else ""
+    if action in ("eq", "eqt", "eqv"):
+        await _panel_equipo(q, context, db, cfg, action, key)
+        return
     if action == "son":  # sonido: importante → todo → nada → importante
         modos = notify_prefs.SONIDO_MODOS
         nuevo = modos[(modos.index(notify_prefs.modo_sonido(db)) + 1) % len(modos)]
@@ -1213,10 +1251,7 @@ async def on_suspicious_review_callback(update: Update, context: ContextTypes.DE
         return
     cfg: Config = context.bot_data["cfg"]
     db: DB = context.bot_data["db"]
-    if q.from_user.id != cfg.admin_user_id:
-        await q.answer(t("admin.only_bot_admin_decide"), show_alert=True)
-        return
-    from . import settings_sync, verification
+    from . import equipo, settings_sync, verification
     parts = q.data.split(":")
     action = parts[1] if len(parts) > 1 else ""
     try:
@@ -1224,10 +1259,16 @@ async def on_suspicious_review_callback(update: Update, context: ContextTypes.DE
     except (IndexError, ValueError):
         await q.answer(t("review.invalid_callback"))
         return
-    base = q.message.text_html if q.message else ""
-    if action in ("allow", "allowu", "ban") and q.message:
-        # Decidido aquí: este aviso lo cierra el propio botón, no el ban (L62).
-        db.olvidar_revision(q.message.chat_id, q.message.message_id)
+    decide = action in ("allow", "allowu", "ban")
+    if decide:
+        # Permitir o banear: el dueño o alguien de su equipo (L76), y una sola vez.
+        # El aviso lo cierra el propio botón, no el ban (L62): `firmar` lo olvida.
+        if not await equipo.puede_decidir(context, q, chat_id) or not await equipo.reclamar(context, q):
+            return
+    elif q.from_user.id != cfg.admin_user_id:
+        # La tuerca y lo que cuelga de ella son ajustes: solo el dueño.
+        await q.answer(t("admin.only_bot_admin_decide"), show_alert=True)
+        return
 
     # ⚙️ Tuerca: abre el panel de ajustes; "collapse" vuelve a la vista de decisión.
     if action == "gear":
@@ -1312,21 +1353,15 @@ async def on_suspicious_review_callback(update: Update, context: ContextTypes.DE
         db.log_action(
             chat_id=chat_id, user_id=user_id, username=None, message_id=0,
             rule="han_pending_review", action="noop", score=0, mode="active",
-            payload={"decision": "permitido por el admin"},
+            payload={"decision": "permitido por el admin", "por": q.from_user.id},
         )
         await q.answer(t("toast.allowed"))
-        try:
-            await q.edit_message_text(base + t("review.allowed"), parse_mode="HTML")
-        except TelegramError:
-            pass
+        await equipo.firmar(context, q, t("review.allowed"))
         return
 
     if action == "allow":
         await q.answer(t("toast.allowed"))
-        try:
-            await q.edit_message_text(base + t("review.allowed"), parse_mode="HTML")
-        except TelegramError:
-            pass
+        await equipo.firmar(context, q, t("review.allowed"))
         return
     if action == "ban":
         res = await federate_ban(
@@ -1340,14 +1375,12 @@ async def on_suspicious_review_callback(update: Update, context: ContextTypes.DE
         db.log_action(chat_id=chat_id, user_id=user_id, username=None, message_id=None,
                       rule="manual_review_ban", action="ban", score=0,
                       mode="shadow" if cfg.shadow else "active",
-                      payload={"via": "revision_sospechoso", "resultados": res})
+                      payload={"via": "revision_sospechoso", "resultados": res,
+                               "por": q.from_user.id})
         if ok and not cfg.shadow:
             # Lo confirmas tú: los enlaces de su bio quedan fichados (`destinos`).
             from . import destinos
             destinos.aprender_de_ban(db, user_id, db.ultima_bio_vista(user_id), "manual_review_ban")
         await q.answer(t("toast.banned", n=ok))
-        try:
-            await q.edit_message_text(base + t("review.banned", n=ok), parse_mode="HTML")
-        except TelegramError:
-            pass
+        await equipo.firmar(context, q, t("review.banned", n=ok))
         return

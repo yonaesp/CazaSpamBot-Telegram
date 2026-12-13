@@ -28,7 +28,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
-from . import destinos, enlaces, fechas, notify_prefs, permissions, settings_sync
+from . import destinos, enlaces, equipo, fechas, notify_prefs, permissions, settings_sync
 from .config import Config
 from .db import DB
 from .i18n import t
@@ -236,9 +236,8 @@ async def expulsar(context, db: DB, cfg: Config, chat, usuario, bio: str, motivo
             context, chat_id, nombre, usuario.id, admins,
             clave="robada.aviso_grupo_imagen" if de_imagen else "robada.aviso_grupo")
     s = db.get_chat_settings(chat_id)
-    a_quien = [uid for uid, _ in gente] if privado_de(s) else []
-    if cfg.admin_notify_chat_id and cfg.admin_notify_chat_id not in a_quien:
-        a_quien.insert(0, cfg.admin_notify_chat_id)
+    # Además del destino de siempre y del equipo, los admins que se mencionan.
+    a_quien = [uid for uid, _ in gente if uid != cfg.admin_user_id] if privado_de(s) else []
     texto = t(
         "robada.aviso_dm_imagen" if de_imagen else "robada.aviso_dm",
         persona=enlaces.al_perfil(usuario.id, html.escape(nombre), usuario.username),
@@ -248,7 +247,7 @@ async def expulsar(context, db: DB, cfg: Config, chat, usuario, bio: str, motivo
         motivo=html.escape(motivo), n=ok,
         aviso=t("robada.dm_con_aviso", admins=admins) if publicado else t("robada.dm_sin_aviso"),
     )
-    await _avisar_admins(bot, db, a_quien, texto, chat_id, usuario.id)
+    await _avisar_admins(bot, db, cfg, a_quien, texto, chat_id, usuario.id)
 
 
 async def _aviso_grupo(context, chat_id: int, nombre: str, uid: int, admins: str,
@@ -268,21 +267,21 @@ async def _aviso_grupo(context, chat_id: int, nombre: str, uid: int, admins: str
     return True
 
 
-async def _avisar_admins(bot, db: DB, a_quien: list[int], texto: str,
+async def _avisar_admins(bot, db: DB, cfg: Config, a_quien: list[int], texto: str,
                          chat_id: int, uid: int) -> None:
+    """Al destino de siempre, a su equipo y a `a_quien`, como un solo aviso (L76)."""
     kb = InlineKeyboardMarkup([[
         InlineKeyboardButton(t("robada.btn_ok"), callback_data=f"{PREFIX}:ok:{chat_id}:{uid}"),
         InlineKeyboardButton(t("robada.btn_unban"), callback_data=f"{PREFIX}:unban:{chat_id}:{uid}"),
     ]])
-    for destino in a_quien:
-        try:
-            await bot.send_message(
-                chat_id=destino, text=texto, parse_mode="HTML", reply_markup=kb,
-                disable_web_page_preview=True,
-                disable_notification=notify_prefs.sin_sonido(db, importante=True),
-            )
-        except TelegramError as exc:  # un admin que nunca abrió el privado del bot
-            log.info("cuenta_robada: no se pudo avisar por privado a %s: %s", destino, exc)
+    try:
+        await equipo.enviar(
+            bot, db, cfg, chat_id, extra=a_quien, text=texto, parse_mode="HTML",
+            reply_markup=kb, disable_web_page_preview=True,
+            disable_notification=notify_prefs.sin_sonido(db, importante=True),
+        )
+    except TelegramError as exc:
+        log.warning("cuenta_robada: no se pudo mandar el aviso privado: %s", exc)
 
 
 async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -299,35 +298,29 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     except ValueError:
         await q.answer(t("review.invalid_callback"))
         return
-    if q.from_user.id != cfg.admin_user_id:
-        try:
-            m = await context.bot.get_chat_member(chat_id=chat_id, user_id=q.from_user.id)
-            puede = m.status in ("administrator", "creator")
-        except TelegramError:
-            puede = False
-        if not puede:
-            await q.answer(t("robada.solo_admins"), show_alert=True)
-            return
-    quien = html.escape(q.from_user.first_name or str(q.from_user.id))
-    base = q.message.text_html if q.message else ""
+    if accion not in ("ok", "unban"):
+        await q.answer(t("review.invalid_callback"))
+        return
+    # Aquí decide además cualquier admin del grupo afectado: el aviso se les manda a
+    # los que se mencionan en él, sean o no del equipo (L50, L76).
+    if q.from_user.id != cfg.admin_user_id and not await equipo.es_admin_de(
+            context.bot, chat_id, q.from_user.id, fresco=True):
+        await q.answer(t("robada.solo_admins"), show_alert=True)
+        return
+    if not await equipo.reclamar(context, q):
+        return
     if accion == "ok":
         await q.answer("✅")
-        sufijo = t("robada.confirmado", quien=quien)
-    elif accion == "unban":
+        sufijo = t("robada.confirmado")
+    else:
         res = await unfederate_ban(context.bot, db, uid, revoked_by=q.from_user.id, shadow=cfg.shadow)
         n = sum(1 for v in res.values() if v in ("ok", "shadow"))
         db.log_action(chat_id=chat_id, user_id=uid, username=None, message_id=None,
                       rule="cuenta_robada", action="noop", score=0, mode=cfg.mode,
                       payload={"decision": "desbaneada", "por": q.from_user.id})
         await q.answer("↩️")
-        sufijo = t("robada.desbaneado", quien=quien, n=n)
-    else:
-        await q.answer(t("review.invalid_callback"))
-        return
-    try:
-        await q.edit_message_text(base + sufijo, parse_mode="HTML", disable_web_page_preview=True)
-    except TelegramError:
-        pass
+        sufijo = t("robada.desbaneado", n=n)
+    await equipo.firmar(context, q, sufijo)
 
 
 # --- Ajustes: comando /robadas (el panel tiene su submenú en `config_panel`) ---

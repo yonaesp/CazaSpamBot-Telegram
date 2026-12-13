@@ -19,9 +19,13 @@ log = logging.getLogger(__name__)
 
 
 def apuntar(db, enviado, user_id: int, texto: str) -> None:
-    """Recuerda un aviso de revisión recién mandado. Nunca lanza."""
+    """Recuerda un aviso de revisión recién mandado, y sus copias al equipo (L76).
+    Nunca lanza."""
     try:
-        db.apuntar_revision(int(enviado.chat_id), int(enviado.message_id), int(user_id), texto)
+        chat_id, msg_id = int(enviado.chat_id), int(enviado.message_id)
+        todos = db.copias_de_aviso(chat_id, msg_id) or [(chat_id, msg_id)]
+        for c, m in todos:
+            db.apuntar_revision(c, m, int(user_id), texto)
     except Exception as exc:  # noqa: BLE001 — el aviso ya salió; esto es solo memoria
         log.debug("revisiones: no se pudo apuntar el aviso de user=%s: %s", user_id, exc)
 

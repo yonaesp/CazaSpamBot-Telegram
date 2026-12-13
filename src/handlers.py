@@ -28,7 +28,7 @@ from . import bots_invitados
 from . import temas
 from . import antiraid
 from . import channel_reader
-from . import cuenta_robada
+from . import cuenta_robada, equipo
 from . import contenido_extra
 from . import desofuscar
 from . import destinos
@@ -354,9 +354,9 @@ async def _avisar_imagen_dudosa(context, db: DB, cfg: Config, msg, user,
         InlineKeyboardButton(t("hdl.btn.tn_ban"), callback_data=f"tnote:ban:{base}"),
     ], [notify_prefs.mute_button("ocr_review")]])
     try:
-        await context.bot.send_message(chat_id=admin_dm, text=info, parse_mode="HTML",
-                                       reply_markup=kb, disable_web_page_preview=True,
-                                       disable_notification=notify_prefs.sin_sonido(db, importante=False))
+        await equipo.enviar(context.bot, db, cfg, msg.chat_id, text=info, parse_mode="HTML",
+                            reply_markup=kb, disable_web_page_preview=True,
+                            disable_notification=notify_prefs.sin_sonido(db, importante=False))
         log.info("OCR: aviso de imagen dudosa user=%s (%s, %d pts)", user.id, motivo, puntos)
     except TelegramError as exc:
         log.warning("OCR: no se pudo avisar de la imagen dudosa: %s", exc)
@@ -579,8 +579,8 @@ async def _robada_por_imagen(context, db: DB, cfg: Config, msg, user, real: list
     # La copia al privado va ANTES del ban: su limpieza se lleva el mensaje (L55).
     if cfg.admin_notify_chat_id and not cfg.shadow:
         try:
-            await context.bot.copy_message(
-                chat_id=cfg.admin_notify_chat_id, from_chat_id=msg.chat_id,
+            await equipo.enviar(
+                context.bot, db, cfg, msg.chat_id, "copy_message", from_chat_id=msg.chat_id,
                 message_id=msg.message_id,
                 disable_notification=notify_prefs.sin_sonido(db, importante=False),
             )
@@ -1192,12 +1192,11 @@ async def on_abuse_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
     parts = q.data.split(":")
     action = parts[1] if len(parts) > 1 else ""
+    if action not in ("ok", "undo") or not await equipo.reclamar(context, q):
+        return
     if action == "ok":
         await q.answer(t("hdl.marked_legit_toast"))
-        try:
-            await _quitar_botones(q)
-        except TelegramError:
-            pass
+        await equipo.firmar(context, q, t("eq.r.abuse_ok"))
         return
     if action == "undo" and len(parts) == 5:
         chat_id, admin_id, since = int(parts[2]), int(parts[3]), float(parts[4])
@@ -1212,14 +1211,7 @@ async def on_abuse_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             except TelegramError:
                 pass
         await q.answer(t("hdl.unbanned", ok=ok, total=len(bans)))
-        try:
-            base = q.message.text_html if q.message else ""
-            await q.edit_message_text(
-                base + f"\n\n↩️ <b>Deshecho:</b> {ok}/{len(bans)} usuarios desbaneados.",
-                parse_mode="HTML",
-            )
-        except TelegramError:
-            pass
+        await equipo.firmar(context, q, t("eq.r.abuse_undo", ok=ok, total=len(bans)))
 
 
 async def _bot_añadido(context: ContextTypes.DEFAULT_TYPE, db: DB, cfg: Config, cmu, user) -> None:
@@ -1252,8 +1244,8 @@ async def _bot_añadido(context: ContextTypes.DEFAULT_TYPE, db: DB, cfg: Config,
         who = (f'@{added_by.username}' if added_by and added_by.username
                else (added_by.first_name if added_by else "?"))
         try:
-            await context.bot.send_message(
-                chat_id=cfg.admin_notify_chat_id,
+            await equipo.enviar(
+                context.bot, db, cfg, cmu.chat.id,
                 text=t(
                     "hdl.bot_added_kicked",
                     chat=_h.escape(str(cmu.chat.title or cmu.chat.id)),
@@ -1809,10 +1801,14 @@ async def on_manual_ban_callback(update: Update, context: ContextTypes.DEFAULT_T
         return
     from telegram import InlineKeyboardMarkup
     sin_botones = InlineKeyboardMarkup([[notify_prefs.mute_button("manual_ban")]])
+    if not await equipo.reclamar(context, q):
+        return
     if accion != "all":
         await q.answer(t("hdl.mban_aqui"))
+        resultado = t("eq.r.mban_aqui")
     elif db.is_banned(user_id):
         await q.answer(t("hdl.mban_ya"))
+        resultado = t("eq.r.mban_ya")
     else:
         res = await federate_ban(
             context.bot, db, user_id, reason=t("reason.manual_ban_federado"),
@@ -1824,10 +1820,8 @@ async def on_manual_ban_callback(update: Update, context: ContextTypes.DEFAULT_T
                       payload={"via": "aviso_ban_manual", "resultados": res})
         log.info("ban manual extendido a todos: user=%s chats_ok=%d/%d", user_id, ok, len(res))
         await q.answer(t("hdl.mban_hecho", n=ok, total=len(res)))
-    try:
-        await q.edit_message_reply_markup(reply_markup=sin_botones)
-    except TelegramError:
-        pass
+        resultado = t("eq.r.mban_todos", n=ok, total=len(res))
+    await equipo.firmar(context, q, resultado, queda=sin_botones)
 
 
 async def _notify_manual_ban(
@@ -3110,19 +3104,6 @@ def _is_reportable(decision) -> bool:
     return decision.score >= _REPORT_MIN_SCORE
 
 
-async def _quitar_botones(q) -> None:
-    """Quita los botones de un aviso ya resuelto, tragándose el error del doble toque.
-
-    Sin esto, pulsar dos veces rápido devuelve «message is not modified», que sube
-    hasta el manejador de errores y le manda al admin un traceback de «error interno
-    del bot» por haber hecho doble clic.
-    """
-    try:
-        await q.edit_message_reply_markup(reply_markup=None)
-    except TelegramError:
-        pass
-
-
 async def _send_trust_notice(
     context: ContextTypes.DEFAULT_TYPE,
     db: DB,
@@ -3212,8 +3193,8 @@ async def _send_trust_notice(
         InlineKeyboardButton(t("hdl.btn.tn_ban"), callback_data=f"tnote:ban:{base}"),
     ], [notify_prefs.mute_button("trust_skip")]])
     try:
-        enviado = await context.bot.send_message(
-            chat_id=admin_dm, text=info, parse_mode="HTML", reply_markup=kb,
+        enviado = await equipo.enviar(
+            context.bot, db, cfg, msg.chat_id, text=info, parse_mode="HTML", reply_markup=kb,
             disable_web_page_preview=True,
             # Suena si un veterano habría caído baneado o expulsado (¿cuenta robada?);
             # el aviso suave y los perdones por falta de evidencia llegan callados.
@@ -3249,13 +3230,9 @@ async def _aviso_resuelto_al_editar(context, db: DB, msg, user) -> None:
         enlace=t("hdl.enlace_al_msg", url=url) if url else "",
         antes=_h.escape((row["texto"] or "")[:300]),
     )
-    try:
-        await context.bot.edit_message_text(
-            chat_id=row["admin_chat_id"], message_id=row["aviso_msg_id"], text=texto,
-            parse_mode="HTML", reply_markup=None, disable_web_page_preview=True,
-        )
-    except TelegramError as exc:
-        log.info("aviso corregido: no se pudo editar el privado %s: %s", row["aviso_msg_id"], exc)
+    # El del dueño y las copias de su equipo (L76).
+    if not await equipo.editar_todos(context.bot, db, row["admin_chat_id"], row["aviso_msg_id"], texto):
+        log.info("aviso corregido: no se pudo editar el privado %s", row["aviso_msg_id"])
     if row["publico_msg_id"]:
         try:
             await context.bot.delete_message(chat_id=msg.chat_id, message_id=row["publico_msg_id"])
@@ -3273,15 +3250,16 @@ async def on_trust_notice_callback(update: Update, context: ContextTypes.DEFAULT
         return
     cfg: Config = context.bot_data["cfg"]
     db: DB = context.bot_data["db"]
-    if q.from_user.id != cfg.admin_user_id:
-        await q.answer(t("hdl.only_admin_review"))
-        return
     try:
         _, verdicto, chat_s, user_s, msg_s = q.data.split(":", 4)
         chat_id, user_id, msg_id = int(chat_s), int(user_s), int(msg_s)
     except Exception as exc:  # noqa: BLE001
         await q.answer(t("hdl.callback_invalid", error=exc))
         return
+    # Decide el dueño o alguien de su equipo (L76); la primera decisión gana.
+    if not await equipo.puede_decidir(context, q, chat_id) or not await equipo.reclamar(context, q):
+        return
+    por = q.from_user.id
     # Ya has decidido: una corrección posterior no reescribe ese aviso.
     db.pop_aviso_admin(chat_id, msg_id)
 
@@ -3289,10 +3267,10 @@ async def on_trust_notice_callback(update: Update, context: ContextTypes.DEFAULT
         db.log_action(
             chat_id=chat_id, user_id=user_id, username=None, message_id=msg_id,
             rule="admin_trust_notice", action="noop", score=0,
-            mode=("shadow" if cfg.shadow else "active"), payload={"via": "trust_notice"},
+            mode=("shadow" if cfg.shadow else "active"), payload={"via": "trust_notice", "por": por},
         )
         await q.answer(t("hdl.tn_ack_nothing"))
-        await _quitar_botones(q)
+        await equipo.firmar(context, q, t("eq.r.tn_nada"))
         return
 
     if verdicto == "warn":
@@ -3308,16 +3286,17 @@ async def on_trust_notice_callback(update: Update, context: ContextTypes.DEFAULT
             log.debug("trust notice warn: no se pudo leer el miembro %s: %s", user_id, exc)
         n = await warns_mod.aplicar_warn(
             context, chat_id=chat_id, target_id=user_id, target_user=objetivo,
-            by_admin=cfg.admin_user_id, reason=t("hdl.tn_warn_reason"),
+            by_admin=por, reason=t("hdl.tn_warn_reason"),
             target_msg_id=msg_id,
         )
         db.log_action(
             chat_id=chat_id, user_id=user_id, username=None, message_id=msg_id,
             rule="admin_trust_notice", action="warn", score=0,
-            mode=("shadow" if cfg.shadow else "active"), payload={"via": "trust_notice", "n": n},
+            mode=("shadow" if cfg.shadow else "active"),
+            payload={"via": "trust_notice", "n": n, "por": por},
         )
         await q.answer(t("hdl.tn_ack_warn", n=n))
-        await _quitar_botones(q)
+        await equipo.firmar(context, q, t("eq.r.tn_warn", n=n))
         return
 
     # banear: se borra el mensaje y se federa, igual que cualquier otro ban.
@@ -3338,10 +3317,10 @@ async def on_trust_notice_callback(update: Update, context: ContextTypes.DEFAULT
     db.log_action(
         chat_id=chat_id, user_id=user_id, username=None, message_id=msg_id,
         rule="admin_trust_notice", action="ban", score=0,
-        mode=("shadow" if cfg.shadow else "active"), payload={"via": "trust_notice"},
+        mode=("shadow" if cfg.shadow else "active"), payload={"via": "trust_notice", "por": por},
     )
     await q.answer(t("hdl.tn_ack_ban"))
-    await _quitar_botones(q)
+    await equipo.firmar(context, q, t("eq.r.tn_ban"))
 
 
 async def _send_review_request(
@@ -3417,8 +3396,8 @@ async def _send_review_request(
         InlineKeyboardButton(t("hdl.btn.spam"), callback_data=f"prev:spam:{chat_id}:{user_id}:{msg_id}:{public_msg_id}"),
     ]])
     try:
-        await context.bot.send_message(
-            chat_id=admin_dm, text=info, parse_mode="HTML",
+        await equipo.enviar(
+            context.bot, db, cfg, chat_id, text=info, parse_mode="HTML",
             reply_markup=kb,
             disable_web_page_preview=True,
             disable_notification=notify_prefs.sin_sonido(db, importante=True),
@@ -3434,9 +3413,6 @@ async def on_pending_review_callback(update: Update, context: ContextTypes.DEFAU
         return
     cfg: Config = context.bot_data["cfg"]
     db: DB = context.bot_data["db"]
-    if q.from_user.id != cfg.admin_user_id:
-        await q.answer(t("hdl.only_admin_review"))
-        return
     try:
         _, verdict, chat_s, user_s, msg_s, public_s = q.data.split(":", 5)
         chat_id = int(chat_s)
@@ -3446,6 +3422,10 @@ async def on_pending_review_callback(update: Update, context: ContextTypes.DEFAU
     except Exception as exc:  # noqa: BLE001
         await q.answer(t("hdl.callback_invalid", error=exc))
         return
+    if not await equipo.puede_decidir(context, q, chat_id) or not await equipo.reclamar(context, q):
+        return
+    # Enseñar al clasificador es del dueño (L76): lo de su equipo actúa, pero no aprende.
+    aprende = q.from_user.id == cfg.admin_user_id
 
     # El texto del mensaje REVISADO, no el último de la persona (auditoría, L57):
     # `last_msg_text` era el último que escribió, y en 4 de 5 revisiones ya era otro;
@@ -3457,7 +3437,7 @@ async def on_pending_review_callback(update: Update, context: ContextTypes.DEFAU
 
     if verdict == "legit":
         # Añadir a samples ham + borrar aviso público (no suprime reglas: eso lo da la confianza)
-        if text and len(text) >= 5:
+        if aprende and text and len(text) >= 5:
             norm = learning.normalize(text)
             db.add_sample(
                 text_norm=norm, text_hash=learning.text_hash(norm), label="ham",
@@ -3470,25 +3450,18 @@ async def on_pending_review_callback(update: Update, context: ContextTypes.DEFAU
             except TelegramError:
                 pass
         db.delete_gentle_warning(chat_id, msg_id)
-        # Editar el DM para marcar resuelto
-        try:
-            await q.edit_message_text(
-                f"{q.message.text_html or q.message.text}{t('hdl.review_legit_suffix')}",
-                parse_mode="HTML", disable_web_page_preview=True,
-            )
-        except TelegramError:
-            pass
+        await equipo.firmar(context, q, t("hdl.review_legit_suffix"))
         await q.answer(t("hdl.review_legit_toast"))
         db.log_action(
             chat_id=chat_id, user_id=user_id, username=None,
             message_id=msg_id, rule="review_resolved", action="noop_legit",
             score=0, mode=("shadow" if cfg.shadow else "active"),
-            payload={"verdict": "legit"},
+            payload={"verdict": "legit", "por": q.from_user.id},
         )
         return
 
     # verdict == "spam": ejecutar ban federado + delete + samples spam
-    if text and len(text) >= 5:
+    if aprende and text and len(text) >= 5:
         norm = learning.normalize(text)
         db.add_sample(
             text_norm=norm, text_hash=learning.text_hash(norm), label="spam",
@@ -3498,7 +3471,7 @@ async def on_pending_review_callback(update: Update, context: ContextTypes.DEFAU
     decision = Decision(
         action="ban", score=200, rule="manual_admin_ban",
         reason=t("reason.review_confirmed_spam"),
-        payload={"via": "pending_review"},
+        payload={"via": "pending_review", "por": q.from_user.id},
     )
     await _apply_action(
         context, db, cfg, chat_id=chat_id, chat_title=None,
@@ -3521,13 +3494,7 @@ async def on_pending_review_callback(update: Update, context: ContextTypes.DEFAU
             await context.bot.delete_message(chat_id=chat_id, message_id=aviso)
         except TelegramError:
             pass
-    try:
-        await q.edit_message_text(
-            f"{q.message.text_html or q.message.text}{t('hdl.review_spam_suffix')}",
-            parse_mode="HTML", disable_web_page_preview=True,
-        )
-    except TelegramError:
-        pass
+    await equipo.firmar(context, q, t("hdl.review_spam_suffix"))
     await q.answer(t("hdl.review_spam_toast"))
 
 
@@ -3641,8 +3608,8 @@ async def _moderate_channel_message(context, db, cfg, msg) -> None:
     if cfg.admin_notify_chat_id:
         prefix = t("hdl.shadow_prefix") if cfg.shadow else ""
         try:
-            await context.bot.send_message(
-                chat_id=cfg.admin_notify_chat_id,
+            await equipo.enviar(
+                context.bot, db, cfg, msg.chat_id,
                 text=t(
                     "hdl.channel_banned",
                     prefix=prefix,
@@ -3710,9 +3677,9 @@ async def _moderate_via_bot_message(context, db, cfg, msg, user) -> bool:
     # sin poder ver qué era.
     if cfg.admin_notify_chat_id:
         try:
-            await context.bot.copy_message(chat_id=cfg.admin_notify_chat_id,
-                                           from_chat_id=msg.chat_id, message_id=msg.message_id,
-                                           disable_notification=notify_prefs.sin_sonido(db, importante=False))
+            await equipo.enviar(context.bot, db, cfg, msg.chat_id, "copy_message",
+                                from_chat_id=msg.chat_id, message_id=msg.message_id,
+                                disable_notification=notify_prefs.sin_sonido(db, importante=False))
         except TelegramError as exc:
             log.debug("via_bot copia al admin fallo: %s", exc)
     # Borrar el mensaje
@@ -3730,8 +3697,8 @@ async def _moderate_via_bot_message(context, db, cfg, msg, user) -> bool:
     if cfg.admin_notify_chat_id:
         display = _h.escape(user.first_name or str(user.id))
         try:
-            await context.bot.send_message(
-                chat_id=cfg.admin_notify_chat_id,
+            await equipo.enviar(
+                context.bot, db, cfg, msg.chat_id,
                 text=t(
                     "hdl.via_bot_deleted",
                     chat=_h.escape(str(msg.chat.title or msg.chat_id)),
@@ -3853,8 +3820,8 @@ async def _antiflood_apply(
         InlineKeyboardButton(t("hdl.btn.is_bot"), callback_data=f"flood:bot:{chat_id}:{user_id}"),
     ]])
     try:
-        await context.bot.send_message(
-            chat_id=admin_dm,
+        await equipo.enviar(
+            context.bot, db, cfg, chat_id,
             text=t(
                 "hdl.flood_detected_dm",
                 user_link=user_link, uid=user_id, chat_id=chat_id, hours=mute_hours,
@@ -3874,8 +3841,7 @@ async def on_flood_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
     cfg: Config = context.bot_data["cfg"]
     db: DB = context.bot_data["db"]
-    if not query.from_user or query.from_user.id != cfg.admin_user_id:
-        await query.answer(t("hdl.only_bot_admin"), show_alert=True)
+    if not query.from_user:
         return
     parts = query.data.split(":")
     if len(parts) != 4:
@@ -3883,7 +3849,12 @@ async def on_flood_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
     _, verdict, chat_id_s, user_id_s = parts
     chat_id, user_id = int(chat_id_s), int(user_id_s)
-    base = query.message.text_html if query.message else ""
+    if verdict not in ("human", "bot"):
+        await query.answer()
+        return
+    if (not await equipo.puede_decidir(context, query, chat_id)
+            or not await equipo.reclamar(context, query)):
+        return
     if verdict == "human":
         db.flood_confirm_human(chat_id, user_id)
         try:
@@ -3895,31 +3866,18 @@ async def on_flood_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             log.debug("flood unmute fallo user=%s: %s", user_id, exc)
         invalidate_trust_cache(context, chat_id, user_id)
         await query.answer(t("hdl.flood_human_toast"))
-        try:
-            await query.edit_message_text(
-                base + t("hdl.flood_human_suffix"),
-                parse_mode="HTML",
-            )
-        except TelegramError:
-            pass
-    elif verdict == "bot":
+        await equipo.firmar(context, query, t("hdl.flood_human_suffix"))
+    else:
         await _apply_action(
             context, db, cfg, chat_id=chat_id, chat_title=None,
             user_id=user_id, username=None, message_id=None,
             decision=Decision(action="ban", score=200, rule="flood_confirmed_bot",
-                              reason=t("reason.flood_confirmed_bot"), payload={}),
+                              reason=t("reason.flood_confirmed_bot"),
+                              payload={"por": query.from_user.id}),
             original_text=None, first_name=None,
         )
         await query.answer(t("hdl.flood_banned_toast"))
-        try:
-            await query.edit_message_text(
-                base + t("hdl.flood_banned_suffix"),
-                parse_mode="HTML",
-            )
-        except TelegramError:
-            pass
-    else:
-        await query.answer()
+        await equipo.firmar(context, query, t("hdl.flood_banned_suffix"))
 
 
 async def _banear_bot_invitado(
@@ -4434,8 +4392,8 @@ async def _apply_action(
                     # Copia y aviso por separado, como en el modo real (L55).
                     if message_id:
                         try:
-                            await context.bot.copy_message(
-                                chat_id=cfg.admin_notify_chat_id,
+                            await equipo.enviar(
+                                context.bot, db, cfg, chat_id, "copy_message",
                                 from_chat_id=chat_id, message_id=message_id,
                                 disable_notification=notify_prefs.sin_sonido(db, importante=False),
                             )
@@ -4458,8 +4416,8 @@ async def _apply_action(
                             or (decision.reason or "").strip()
                             or t("hdl.reason_generic")
                         )
-                        await context.bot.send_message(
-                            chat_id=cfg.admin_notify_chat_id,
+                        await equipo.enviar(
+                            context.bot, db, cfg, chat_id,
                             text=t(
                                 "hdl.shadow_notice",
                                 chat=_chat_del_aviso(db, chat_id, chat_title),
@@ -4531,8 +4489,8 @@ async def _apply_action(
                         # La copia y el aviso, cada uno por su lado: con los dos en el
                         # mismo `try`, una copia fallida se llevaba el aviso entero.
                         try:
-                            await context.bot.copy_message(
-                                chat_id=cfg.admin_notify_chat_id,
+                            await equipo.enviar(
+                                context.bot, db, cfg, chat_id, "copy_message",
                                 from_chat_id=chat_id,
                                 message_id=message_id,
                                 disable_notification=notify_prefs.sin_sonido(db, importante=False),
@@ -4562,8 +4520,8 @@ async def _apply_action(
                             )
                             motivo_line = (t("hdl.reason_line", reason=_h.escape(motivo))
                                            + _linea_llamante(db, chat_id, decision.payload))
-                            await context.bot.send_message(
-                                chat_id=cfg.admin_notify_chat_id,
+                            await equipo.enviar(
+                                context.bot, db, cfg, chat_id,
                                 text=t(
                                     "hdl.action_notice",
                                     chat=_chat_del_aviso(db, chat_id, chat_title),
@@ -4721,6 +4679,8 @@ async def on_readmision_callback(update: Update, context: ContextTypes.DEFAULT_T
     except Exception as exc:  # noqa: BLE001
         await q.answer(t("hdl.callback_invalid", error=exc))
         return
+    if not await equipo.reclamar(context, q):
+        return
 
     if accion == "lift":
         # Aceptar la decisión del otro admin: fuera de la lista federada y
@@ -4730,9 +4690,7 @@ async def on_readmision_callback(update: Update, context: ContextTypes.DEFAULT_T
         await unfederate_ban(context.bot, db, user_id=user_id, revoked_by=cfg.admin_user_id,
                              shadow=cfg.shadow)
         await q.answer(t("hdl.readm_lifted"))
+        await equipo.firmar(context, q, t("eq.r.readm_lifted"))
     else:
         await q.answer(t("hdl.readm_kept"))
-    try:
-        await q.edit_message_reply_markup(reply_markup=None)
-    except TelegramError:
-        pass
+        await equipo.firmar(context, q, t("eq.r.readm_kept"))

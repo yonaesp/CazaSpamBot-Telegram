@@ -29,7 +29,7 @@ cuando solo queda el código. No hace falta leerlo entero, salta a lo que toques
 
 Bot de moderación antispam para Telegram, multi-grupo y federado, en producción 24/7.
 
-- **29.178 líneas** en `src/` (99 módulos), **25.931** en `tests/` (164 ficheros, 2437 tests).
+- **29.684 líneas** en `src/` (100 módulos), **26.391** en `tests/` (165 ficheros, 2473 tests).
 - **29 detectores**, tres capas de listas negras, clasificador propio, panel de ajustes
   por chat, i18n con autodescubrimiento de idiomas.
 - Un solo proceso Python, una sola base SQLite, un contenedor Docker.
@@ -132,6 +132,7 @@ cualquier excepción. Ninguna función decorativa puede impedir una acción de m
 | `custom_terms.py` | Alta y baja de términos desde Telegram, con validación y vista previa |
 | `chat_picker.py` | Selector de grupo para comandos ejecutados por DM |
 | `notify_prefs.py` | Qué avisos quiere recibir el admin |
+| `equipo.py` | Avisos de moderación repartidos a más admins (copias por privado, grupo de moderación) y la firma de cada decisión |
 
 ### Salida y servicios
 
@@ -911,7 +912,7 @@ capturaba como error genérico y **el ban se perdía en silencio, sin reintento*
 
 ## 13. Tests
 
-**2437 tests en unos 40 segundos**, sin red ni base real. Cada detector tiene sus casos positivos y
+**2473 tests en unos 40 segundos**, sin red ni base real. Cada detector tiene sus casos positivos y
 negativos, con foco en los negativos: un falso positivo es peor que un falso negativo.
 
 Aparte de los tests de lógica, hay **tests meta que protegen invariantes del proyecto**. Cada uno

@@ -30,6 +30,12 @@ def _llamadas_directas(nodo: ast.AST) -> list[ast.Call]:
 
 def _nombre(call: ast.Call) -> str:
     f = call.func
+    if isinstance(f, ast.Attribute) and ast.unparse(f) == "equipo.enviar":
+        # El envío repartido (L76): su método va en el 5.º argumento; sin él, texto.
+        metodo = call.args[4] if len(call.args) > 4 else None
+        if isinstance(metodo, ast.Constant) and metodo.value == "copy_message":
+            return "copy_message"
+        return "send_message"
     return f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", "")
 
 
