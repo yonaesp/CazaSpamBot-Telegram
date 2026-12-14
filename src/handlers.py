@@ -67,7 +67,7 @@ from .detectors import reaction_farming as react_det
 from .detectors import tg_deeplink as tgdeep_det
 from .detectors import unicode_script as script_det
 from .detectors import url_blocklist as url_det
-from .federation import federate_ban, unfederate_ban
+from .federation import ban_en_un_grupo, federate_ban, unfederate_ban
 from .notifier import Notifier
 from .scoring import Decision, decide
 
@@ -1824,6 +1824,43 @@ async def on_manual_ban_callback(update: Update, context: ContextTypes.DEFAULT_T
     await equipo.firmar(context, q, resultado, queda=sin_botones)
 
 
+async def on_equipo_extender_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«Banear en todos» tras el ban de un apuntado en su grupo (L78). Solo el dueño.
+
+    No reclama: amplía una decisión ya tomada y firmada. Firma debajo con quién la amplió.
+    """
+    q = update.callback_query
+    if q is None:
+        return
+    cfg: Config = context.bot_data["cfg"]
+    db: DB = context.bot_data["db"]
+    if q.from_user.id != cfg.admin_user_id:
+        await q.answer(t("hdl.only_admin_review"))
+        return
+    try:
+        _, chat_s, uid_s = q.data.split(":", 2)
+        chat_id, user_id = int(chat_s), int(uid_s)
+    except Exception as exc:  # noqa: BLE001
+        await q.answer(t("hdl.callback_invalid", error=exc))
+        return
+    if db.is_banned(user_id):
+        await q.answer(t("hdl.mban_ya"))
+        await equipo.firmar(context, q, t("eq.r.mban_ya"))
+        return
+    res = await federate_ban(
+        context.bot, db, user_id, reason=t("reason.manual_ban_federado"),
+        rule="manual_admin_ban", triggered_in_chat=chat_id, shadow=cfg.shadow)
+    ok = sum(1 for v in res.values() if v in ("ok", "shadow"))
+    db.log_action(chat_id=chat_id, user_id=user_id, username=None, message_id=None,
+                  rule="manual_admin_ban", action="ban", score=0,
+                  mode="shadow" if cfg.shadow else "active",
+                  payload={"via": "extender_ban_equipo", "resultados": res,
+                           "por": q.from_user.id})
+    log.info("ban de un apuntado extendido a todos: user=%s chats_ok=%d/%d", user_id, ok, len(res))
+    await q.answer(t("hdl.mban_hecho", n=ok, total=len(res)))
+    await equipo.firmar(context, q, t("eq.r.mban_todos", n=ok, total=len(res)))
+
+
 async def _notify_manual_ban(
     context: ContextTypes.DEFAULT_TYPE,
     db: DB,
@@ -3307,6 +3344,16 @@ async def on_trust_notice_callback(update: Update, context: ContextTypes.DEFAULT
             await context.bot.delete_message(chat_id=chat_id, message_id=msg_id)
         except TelegramError:
             pass
+    if equipo.solo_su_grupo(context, q):
+        # Se apuntó solo a los avisos: su ban vale en este grupo (L78), y al dueño le
+        # queda el botón para extenderlo.
+        await ban_en_un_grupo(context.bot, db, user_id, chat_id, rule="admin_trust_notice",
+                              shadow=cfg.shadow, message_id=msg_id,
+                              payload={"via": "trust_notice", "por": por})
+        await q.answer(t("hdl.tn_ack_ban"))
+        await equipo.firmar(context, q, t("eq.r.ban_su_grupo"),
+                            queda=equipo.boton_extender(chat_id, user_id))
+        return
     await federate_ban(
         context.bot, db, user_id=user_id, reason=t("hdl.tn_ban_reason"),
         rule="admin_trust_notice", triggered_in_chat=chat_id, shadow=cfg.shadow,
@@ -3467,11 +3514,12 @@ async def on_pending_review_callback(update: Update, context: ContextTypes.DEFAU
             text_norm=norm, text_hash=learning.text_hash(norm), label="spam",
             added_by=cfg.admin_user_id, chat_id=chat_id, source_user=user_id,
         )
-    # Borrar msg original + ban federado
+    # Borrar msg original + ban federado (o solo aquí, si decide un apuntado: L78)
+    solo = equipo.solo_su_grupo(context, q)
     decision = Decision(
         action="ban", score=200, rule="manual_admin_ban",
         reason=t("reason.review_confirmed_spam"),
-        payload={"via": "pending_review", "por": q.from_user.id},
+        payload={"via": "pending_review", "por": q.from_user.id, **({"solo_aqui": True} if solo else {})},
     )
     await _apply_action(
         context, db, cfg, chat_id=chat_id, chat_title=None,
@@ -3479,8 +3527,9 @@ async def on_pending_review_callback(update: Update, context: ContextTypes.DEFAU
         decision=decision, original_text=text,
         first_name=(seen["first_name"] if seen else None),
     )
-    if not cfg.shadow:
-        # Lo confirmas tú: sus enlaces quedan fichados (`destinos`).
+    if not cfg.shadow and not solo:
+        # Lo confirmas tú: sus enlaces quedan fichados (`destinos`). Un ban de un grupo
+        # solo no ficha para todos.
         destinos.aprender_de_ban(db, user_id, text, "manual_review_ban")
     # TODOS sus avisos de «un admin lo revisará», no solo el de este mensaje.
     # Caso real (26-sep-2026): una cuenta mandó cuatro reenvíos de spam, se abrieron
@@ -3494,7 +3543,11 @@ async def on_pending_review_callback(update: Update, context: ContextTypes.DEFAU
             await context.bot.delete_message(chat_id=chat_id, message_id=aviso)
         except TelegramError:
             pass
-    await equipo.firmar(context, q, t("hdl.review_spam_suffix"))
+    if solo:
+        await equipo.firmar(context, q, t("eq.r.spam_su_grupo"),
+                            queda=equipo.boton_extender(chat_id, user_id))
+    else:
+        await equipo.firmar(context, q, t("hdl.review_spam_suffix"))
     await q.answer(t("hdl.review_spam_toast"))
 
 
@@ -3868,16 +3921,22 @@ async def on_flood_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await query.answer(t("hdl.flood_human_toast"))
         await equipo.firmar(context, query, t("hdl.flood_human_suffix"))
     else:
+        solo = equipo.solo_su_grupo(context, query)   # un apuntado banea aquí (L78)
         await _apply_action(
             context, db, cfg, chat_id=chat_id, chat_title=None,
             user_id=user_id, username=None, message_id=None,
             decision=Decision(action="ban", score=200, rule="flood_confirmed_bot",
                               reason=t("reason.flood_confirmed_bot"),
-                              payload={"por": query.from_user.id}),
+                              payload={"por": query.from_user.id,
+                                       **({"solo_aqui": True} if solo else {})}),
             original_text=None, first_name=None,
         )
         await query.answer(t("hdl.flood_banned_toast"))
-        await equipo.firmar(context, query, t("hdl.flood_banned_suffix"))
+        if solo:
+            await equipo.firmar(context, query, t("eq.r.ban_su_grupo"),
+                                queda=equipo.boton_extender(chat_id, user_id))
+        else:
+            await equipo.firmar(context, query, t("hdl.flood_banned_suffix"))
 
 
 async def _banear_bot_invitado(

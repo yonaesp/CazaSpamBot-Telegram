@@ -7,6 +7,12 @@ la fecha.
 
 ## Sin publicar · 2026-12-14 · Más admins reciben los avisos, cada decisión dice quién la tomó y un bloqueo por privado ya no es un grupo perdido
 
+- Los avisos para más admins tienen una tercera forma: en `/alertas` ▸ «👥 Otros admins» puedes dejar que cualquier
+  admin de tus grupos se apunte él solo desde su `/alertas`. Su ban vale solo en el grupo del aviso, y a ti te queda
+  un botón «Banear en todos» para extenderlo. Viene apagado: si no lo tocas, todo sigue igual.
+- Cada admin que recibe los avisos elige en su `/alertas` si le suenan, o los para cuando quiera.
+- Los avisos de error explican qué ha pasado en tu idioma, dónde, en qué afecta y si hay que hacer algo. Si es un fallo
+  del bot, traen un enlace para avisar en GitHub con los datos técnicos, sin nombres ni ids.
 - Un corte suelto de Telegram al leer los mensajes ya no te llega como «Error interno»: el bot sigue solo. Si de
   verdad hay otra copia del bot con el mismo token, el aviso lo dice claro y explica qué hacer.
 - Al pulsar un botón de un aviso, el aviso dice qué se decidió, quién lo decidió, el día y la hora. Antes solo se

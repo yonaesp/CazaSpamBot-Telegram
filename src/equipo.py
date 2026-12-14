@@ -4,7 +4,8 @@ Lo pidió el admin el 13-dic-2026. Pulsó «Nada» en un aviso y el mensaje se q
 cual, solo sin botones: no decía qué se había decidido, ni quién, ni cuándo. Y los
 avisos solo le llegaban a él, aunque sus grupos tienen más admins.
 
-Hay dos maneras de repartir los avisos, y valen las dos a la vez:
+Hay tres maneras de repartir los avisos, y valen a la vez (el dueño de cada
+instalación elige las suyas; L78, 14-dic: «cada uno lo configure como quiera»):
 
 - **Admins elegidos por el dueño** (en /alertas, que también se abre desde /config).
   Cada uno recibe por privado una copia de los avisos de moderación de los grupos donde
@@ -13,6 +14,12 @@ Hay dos maneras de repartir los avisos, y valen las dos a la vez:
   haber abierto el bot una vez: Telegram no deja que un bot escriba primero.
 - **Un grupo de moderación** (`ADMIN_NOTIFY_CHAT_ID`): los avisos van allí, como
   siempre, y ahora deciden también los admins de ese grupo.
+- **Cualquier admin que lo pida** (modo «libre», apagado por defecto): cada admin de un
+  grupo moderado se apunta él solo en su /alertas. Su ban vale solo en el grupo del
+  aviso (decisión del admin: «Solo en su grupo»), y al dueño le queda un botón para
+  extenderlo a todos.
+
+Cada admin que recibe copias elige en su /alertas si las quiere y cómo suenan.
 
 Con los botones, un admin elegido puede lo mismo que el dueño (decisión del admin:
 «En todos, como tú»): su ban es federado. Siguen siendo solo del dueño lo que cambia el
@@ -43,9 +50,14 @@ log = logging.getLogger(__name__)
 
 PREF_ELEGIDOS = "equipo_elegidos"       # CSV de user_id elegidos por el dueño
 PREF_SIN_ABRIR = "equipo_sin_abrir"     # CSV de los que aún no han abierto el bot
+PREF_MODO = "equipo_modo"               # "dueño" (defecto) | "libre"
+PREF_APUNTADOS = "equipo_apuntados"     # CSV de los que se apuntaron solos (modo libre)
+PREF_PAUSADOS = "equipo_pausados"       # CSV de elegidos que han parado sus copias
+PREF_SONIDO = "equipo_sonido_{uid}"     # sonido de cada admin: importante | todo | nada
+MODOS = ("dueño", "libre")
 
 # Botones que en las copias no van: cambian el bot para todos y son del dueño.
-SOLO_DUEÑO = ("npref:", "susrev:gear:")
+SOLO_DUEÑO = ("npref:", "susrev:gear:", "eqext:")
 
 _ADMIN_TTL_S = 600
 _es_admin_cache: dict[tuple[int, int], tuple[float, bool]] = {}
@@ -73,12 +85,96 @@ def elegidos(db) -> list[int]:
 
 
 def poner(db, user_id: int, activo: bool) -> None:
+    """El dueño elige (o quita) a un admin. Elegir a un apuntado lo asciende."""
     ids = [i for i in elegidos(db) if i != user_id]
     if activo:
         ids.append(user_id)
     _guardar(db, PREF_ELEGIDOS, ids)
+    _guardar(db, PREF_APUNTADOS, [i for i in apuntados(db) if i != user_id])
     if not activo:
+        _guardar(db, PREF_PAUSADOS, sorted(pausados(db) - {user_id}))
         marcar_alcanzable(db, user_id, True)   # sale de la lista de pendientes
+
+
+def modo(db) -> str:
+    """'dueño' (solo los que él elige, el defecto) o 'libre' (cualquier admin se apunta)."""
+    try:
+        m = (db.get_text_pref(PREF_MODO) or "").strip()
+    except Exception:  # noqa: BLE001 — sin poder leerlo, el defecto, el más cerrado
+        return "dueño"
+    return m if m in MODOS else "dueño"
+
+
+def libre(db) -> bool:
+    return modo(db) == "libre"
+
+
+def poner_modo(db, nuevo: str) -> None:
+    db.set_text_pref(PREF_MODO, nuevo if nuevo in MODOS else "dueño")
+
+
+def apuntados(db) -> list[int]:
+    """Los que se apuntaron solos. Solo reciben en modo libre."""
+    return _csv(db, PREF_APUNTADOS)
+
+
+def pausados(db) -> set[int]:
+    """Elegidos que han parado sus copias desde su /alertas."""
+    return set(_csv(db, PREF_PAUSADOS))
+
+
+def del_equipo(db, user_id: int) -> bool:
+    """¿Puede recibir copias y decidir? Elegido, o apuntado con el modo libre."""
+    return user_id in elegidos(db) or (libre(db) and user_id in apuntados(db))
+
+
+def reciben(db) -> list[int]:
+    """A quién van las copias: el equipo, sin los que las han parado."""
+    fuera = pausados(db)
+    salida: list[int] = []
+    for uid in [*elegidos(db), *(apuntados(db) if libre(db) else [])]:
+        if uid not in fuera and uid not in salida:
+            salida.append(uid)
+    return salida
+
+
+def recibe(db, user_id: int) -> bool:
+    return user_id in reciben(db)
+
+
+def cambiar_lo_mio(db, user_id: int) -> bool | None:
+    """Un admin activa o para sus propias copias. Devuelve si ahora recibe, o None si no
+    puede (no lo eligió el dueño y el modo libre está apagado)."""
+    if user_id in elegidos(db):
+        quietos = pausados(db)
+        quietos ^= {user_id}
+        _guardar(db, PREF_PAUSADOS, sorted(quietos))
+        return user_id not in quietos
+    if not libre(db):
+        return None
+    ids = apuntados(db)
+    if user_id in ids:
+        _guardar(db, PREF_APUNTADOS, [i for i in ids if i != user_id])
+        return False
+    _guardar(db, PREF_APUNTADOS, [*ids, user_id])
+    return True
+
+
+def sonido_de(db, user_id: int) -> str:
+    from .notify_prefs import SONIDO_MODOS
+    try:
+        m = (db.get_text_pref(PREF_SONIDO.format(uid=int(user_id))) or "").strip()
+    except Exception:  # noqa: BLE001
+        return "importante"
+    return m if m in SONIDO_MODOS else "importante"
+
+
+def cambiar_sonido(db, user_id: int) -> str:
+    """Siguiente modo de sonido de ese admin (importante → todo → nada)."""
+    from .notify_prefs import SONIDO_MODOS
+    nuevo = SONIDO_MODOS[(SONIDO_MODOS.index(sonido_de(db, user_id)) + 1) % len(SONIDO_MODOS)]
+    db.set_text_pref(PREF_SONIDO.format(uid=int(user_id)), nuevo)
+    return nuevo
 
 
 def sin_abrir(db) -> set[int]:
@@ -124,7 +220,7 @@ async def destinatarios(bot, db, cfg, origen: int | None) -> list[int]:
         return []
     fuera = {cfg.admin_user_id, cfg.admin_notify_chat_id}
     salida = []
-    for uid in elegidos(db):
+    for uid in reciben(db):
         if uid in fuera:
             continue
         if await es_admin_de(bot, origen, uid):
@@ -147,12 +243,16 @@ def sin_botones_del_dueño(markup):
     return InlineKeyboardMarkup(filas) if filas else None
 
 
-async def _copias(bot, db, metodo: str, destinos: list[int], kw: dict) -> list[tuple[int, int]]:
+async def _copias(bot, db, metodo: str, destinos: list[int], kw: dict,
+                  importante: bool) -> list[tuple[int, int]]:
+    from .notify_prefs import sin_sonido_con_modo
     kw = dict(kw)
     if "reply_markup" in kw:
         kw["reply_markup"] = sin_botones_del_dueño(kw["reply_markup"])
     hechas = []
     for uid in destinos:
+        # Cada uno, con su sonido (L78): el del dueño es suyo.
+        kw["disable_notification"] = sin_sonido_con_modo(sonido_de(db, uid), importante)
         try:
             m = await getattr(bot, metodo)(chat_id=uid, **kw)
         except Forbidden as exc:
@@ -178,8 +278,13 @@ async def enviar(bot, db, cfg, origen: int | None, metodo: str = "send_message",
 
     El envío a `cfg.admin_notify_chat_id` es el de antes: devuelve su mensaje y propaga
     el error. Después va una copia a cada admin elegido de ese grupo (y a `extra`, los
-    que pida quien llama), y las copias quedan apuntadas para firmarlas juntas.
+    que pida quien llama), y las copias quedan apuntadas para firmarlas juntas. Cada
+    copia suena según el gusto de quien la recibe.
     """
+    from .notify_prefs import ultimo_importante
+    importante = ultimo_importante()   # del `sin_sonido(...)` de esta misma llamada
+    if importante is None:
+        importante = not kw.get("disable_notification", False)
     destino = cfg.admin_notify_chat_id
     principal = await getattr(bot, metodo)(chat_id=destino, **kw) if destino else None
     otros: list[int] = []
@@ -191,7 +296,7 @@ async def enviar(bot, db, cfg, origen: int | None, metodo: str = "send_message",
         log.warning("equipo: no se pudo saber a quién copiar el aviso de %s: %s", origen, exc)
     if not otros:
         return principal
-    hechas = await _copias(bot, db, metodo, otros, kw)
+    hechas = await _copias(bot, db, metodo, otros, kw, importante)
     if metodo == "copy_message":
         return principal   # la copia del mensaje no lleva botones: nada que firmar
     pid = getattr(principal, "message_id", None)
@@ -206,8 +311,8 @@ async def enviar(bot, db, cfg, origen: int | None, metodo: str = "send_message",
 # ------------------------------------------------------------ decidir
 
 async def puede_decidir(context, q, origen: int | None) -> bool:
-    """El dueño; un admin del grupo de avisos, si el aviso está ahí; o un elegido que es
-    admin del grupo del aviso, en su privado. Si no, se le dice y devuelve False."""
+    """El dueño; un admin del grupo de avisos, si el aviso está ahí; o alguien del equipo
+    que es admin del grupo del aviso, en su privado. Si no, se le dice y devuelve False."""
     cfg = context.bot_data["cfg"]
     db = context.bot_data["db"]
     uid = q.from_user.id
@@ -218,11 +323,28 @@ async def puede_decidir(context, q, origen: int | None) -> bool:
     puede = False
     if donde is not None and donde == cfg.admin_notify_chat_id and donde < 0:
         puede = await es_admin_de(context.bot, donde, uid, fresco=True)
-    elif donde == uid and origen is not None and uid in elegidos(db):
+    elif donde == uid and origen is not None and del_equipo(db, uid):
         puede = await es_admin_de(context.bot, origen, uid, fresco=True)
     if not puede:
         await q.answer(t("eq.no_puedes"), show_alert=True)
     return puede
+
+
+def solo_su_grupo(context, q) -> bool:
+    """¿Su ban vale solo en el grupo del aviso? Sí, si decide en su privado alguien que se
+    apuntó solo y no eligió el dueño (decisión del admin, 14-dic: «Solo en su grupo»)."""
+    cfg = context.bot_data["cfg"]
+    uid = q.from_user.id
+    ids = _ids(getattr(q, "message", None))
+    return (uid != cfg.admin_user_id and ids is not None and ids[0] == uid
+            and uid not in elegidos(context.bot_data["db"]))
+
+
+def boton_extender(chat_id: int, user_id: int):
+    """El botón que le queda al dueño tras un ban «solo en su grupo»."""
+    from telegram import InlineKeyboardButton
+    return InlineKeyboardMarkup([[InlineKeyboardButton(
+        t("eq.b.extender"), callback_data=f"eqext:{int(chat_id)}:{int(user_id)}")]])
 
 
 def _quien(user) -> str:
@@ -372,7 +494,7 @@ async def editar_todos(bot, db, chat_id: int, message_id: int, texto: str, *,
 async def al_abrir(context, user_id: int) -> bool:
     """Un elegido que no había abierto el bot lo abre: ya se le puede escribir."""
     db = context.bot_data.get("db")
-    if db is None or user_id not in sin_abrir(db) or user_id not in elegidos(db):
+    if db is None or user_id not in sin_abrir(db) or not recibe(db, user_id):
         return False
     marcar_alcanzable(db, user_id, True)
     log.info("equipo: %s ha abierto el bot; ya recibe los avisos de sus grupos", user_id)
@@ -399,7 +521,7 @@ async def candidatos(bot, db, cfg) -> list[tuple[int, str, int]]:
             nombre = " ".join(p for p in (u.first_name, u.last_name) if p) or str(u.id)
             vistos.setdefault(u.id, [nombre, 0])[1] += 1
             _es_admin_cache[(int(chat_id), int(u.id))] = (time.time(), True)
-    for uid in elegidos(db):
+    for uid in [*elegidos(db), *apuntados(db)]:
         vistos.setdefault(uid, [str(uid), 0])
     return sorted(((uid, n, g) for uid, (n, g) in vistos.items()),
                   key=lambda x: (-x[2], x[1].lower()))
@@ -407,11 +529,16 @@ async def candidatos(bot, db, cfg) -> list[tuple[int, str, int]]:
 
 def teclado(db, gente: list[tuple[int, str, int]]):
     from telegram import InlineKeyboardButton
-    activos, pendientes = set(elegidos(db)), sin_abrir(db)
-    filas = []
+    activos, pendientes, quietos = set(elegidos(db)), sin_abrir(db), pausados(db)
+    solos = set(apuntados(db)) if libre(db) else set()
+    filas = [[InlineKeyboardButton(t("eq.b.modo_libre" if libre(db) else "eq.b.modo_dueño"),
+                                   callback_data="npref:eqm:")]]
     for uid, nombre, grupos in gente[:40]:
-        marca = "✅" if uid in activos else "▫️"
-        aviso = " ⚠️" if uid in activos and uid in pendientes else ""
+        if uid in activos:
+            marca = "⏸️" if uid in quietos else "✅"
+        else:
+            marca = "🙋" if uid in solos else "▫️"
+        aviso = " ⚠️" if uid in reciben(db) and uid in pendientes else ""
         filas.append([InlineKeyboardButton(
             f"{marca} {nombre[:28]} · {t('eq.un_grupo') if grupos == 1 else t('eq.n_grupos', n=grupos)}{aviso}",
             callback_data=f"npref:eqt:{uid}")])
@@ -421,8 +548,43 @@ def teclado(db, gente: list[tuple[int, str, int]]):
 
 def texto_panel(db, cfg) -> str:
     grupo = cfg.admin_notify_chat_id and cfg.admin_notify_chat_id != cfg.admin_user_id
-    return t("eq.panel") + (t("eq.panel_grupo") if grupo else t("eq.panel_sin_grupo")) + (
-        t("eq.panel_pendientes") if set(elegidos(db)) & sin_abrir(db) else "")
+    return (t("eq.panel") + t("eq.panel_libre" if libre(db) else "eq.panel_dueño")
+            + t("eq.panel_marcas")
+            + (t("eq.panel_grupo") if grupo else t("eq.panel_sin_grupo"))
+            + (t("eq.panel_pendientes") if set(reciben(db)) & sin_abrir(db) else ""))
+
+
+# ------------------------------------------------------------ el /alertas de cada admin
+
+async def mis_grupos(bot, db, user_id: int) -> list[str]:
+    """Títulos de los grupos moderados donde es admin."""
+    salida = []
+    for fila in db.all_chats():
+        if await es_admin_de(bot, fila["chat_id"], user_id):
+            salida.append(fila["title"] or str(fila["chat_id"]))
+    return salida
+
+
+def texto_mio(db, user_id: int, grupos: list[str]) -> str:
+    lista = html.escape(", ".join(grupos)) if grupos else "?"
+    if recibe(db, user_id):
+        alcance = t("eq.mio.alcance_todos" if user_id in elegidos(db) else "eq.mio.alcance_su_grupo")
+        return t("eq.mio.recibe", grupos=lista) + alcance
+    if user_id in elegidos(db) or libre(db):
+        return t("eq.mio.puede", grupos=lista)
+    return t("eq.mio.no_puede")
+
+
+def teclado_mio(db, user_id: int):
+    from telegram import InlineKeyboardButton
+    if not (user_id in elegidos(db) or libre(db)):
+        return None
+    filas = [[InlineKeyboardButton(t("eq.b.mio_si" if recibe(db, user_id) else "eq.b.mio_no"),
+                                   callback_data="eqme:rx")]]
+    if recibe(db, user_id):
+        filas.append([InlineKeyboardButton(t(f"alerts.sonido.{sonido_de(db, user_id)}"),
+                                           callback_data="eqme:son")])
+    return InlineKeyboardMarkup(filas)
 
 
 async def cambiar(bot, db, cfg, user_id: int, dueño) -> str:

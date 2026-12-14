@@ -95,6 +95,28 @@ async def federate_ban(
 LIMPIEZA_VENTANA_S = 7 * 86400
 
 
+async def ban_en_un_grupo(bot: Bot, db: DB, user_id: int, chat_id: int, *, rule: str,
+                          shadow: bool, message_id: int | None = None,
+                          payload: dict | None = None) -> str:
+    """Ban solo en `chat_id`, auditado antes, con sus mensajes de allí retirados.
+
+    Lo usa la decisión de un admin que se apuntó solo a los avisos (L78): su ban vale en
+    el grupo del aviso. Devuelve "ok", "shadow" o "error: …".
+    """
+    db.log_action(chat_id=chat_id, user_id=user_id, username=None, message_id=message_id,
+                  rule=rule, action="ban", score=0, mode="shadow" if shadow else "active",
+                  payload={**(payload or {}), "solo_aqui": True})
+    if shadow:
+        return "shadow"
+    try:
+        await bot.ban_chat_member(chat_id=chat_id, user_id=user_id)
+    except TelegramError as exc:
+        log.warning("ban en un grupo fallo chat=%s user=%s: %s", chat_id, user_id, exc)
+        return f"error: {exc.message}"
+    await _retirar_mensajes(bot, db, user_id, [chat_id])
+    return "ok"
+
+
 async def _retirar_mensajes(bot: Bot, db: DB, user_id: int, chats: list[int],
                             conservar: tuple[int, int] | None = None) -> int:
     """Borra lo que el baneado escribió en esos chats, salvo `conservar`. Nunca lanza."""

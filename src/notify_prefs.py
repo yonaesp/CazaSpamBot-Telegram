@@ -6,6 +6,8 @@ los avisos informativos que a algunos no les interesan.
 """
 from __future__ import annotations
 
+from contextvars import ContextVar
+
 from telegram import InlineKeyboardButton
 
 from .i18n import t
@@ -82,8 +84,30 @@ def modo_sonido(db) -> str:
     return v if v in SONIDO_MODOS else "importante"
 
 
+# Lo importante del último aviso decidido en esta tarea. Las copias del equipo (L78)
+# suenan según el gusto de cada admin, y para eso hace falta saber si el aviso era
+# importante, no solo si al dueño le suena. Se lee justo después de evaluar los
+# argumentos de `equipo.enviar`, que siempre llevan `sin_sonido(...)` en línea (test).
+_IMPORTANTE: ContextVar[bool | None] = ContextVar("aviso_importante", default=None)
+
+
+def ultimo_importante() -> bool | None:
+    """¿Era importante el aviso cuyo sonido se acaba de decidir? None si no se sabe."""
+    return _IMPORTANTE.get()
+
+
+def sin_sonido_con_modo(modo: str, importante: bool) -> bool:
+    """`disable_notification` para quien tiene ese modo de sonido."""
+    if modo == "todo":
+        return False
+    if modo == "nada":
+        return True
+    return not importante
+
+
 def sin_sonido(db, importante: bool) -> bool:
     """Valor de `disable_notification` para un aviso al admin."""
+    _IMPORTANTE.set(bool(importante))
     modo = modo_sonido(db)
     if modo == "todo":
         return False

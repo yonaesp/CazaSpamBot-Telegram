@@ -83,6 +83,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L75](#l75) · Alguien bloquea al bot por privado y llega «Perdí acceso a un grupo»
 - [L76](#l76) · «Le he dado a nada y se queda el mensaje tal cual»: firmar cada decisión y avisar a más admins
 - [L77](#l77) · «Error interno: Conflict» por una lectura suelta que se pisó: no era otra copia
+- [L78](#l78) · «Cada uno lo configure como quiera»: admins que se apuntan solos y avisos de error que se explican
 
 ---
 
@@ -2130,3 +2131,47 @@ y alguien leyera a menudo, se repetiría, y eso es justo lo que ahora avisa.
 
 **La regla.** Un error que el sondeo resuelve solo no es «error interno»: se avisa cuando se repite lo bastante como
 para que haya algo que hacer, y con un texto que lo diga.
+
+
+<a id="l78"></a>
+## L78 · «Cada uno lo configure como quiera»: admins que se apuntan solos y avisos de error que se explican
+
+**El caso (14-dic-2026).** Tras L76 y L77, el admin pidió dos cosas. Sobre los avisos para varios admins: «implementa
+todo, en mi caso seguiré como estoy pero cada uno lo configure como quiera». Lo que faltaba era la tercera opción de la
+pregunta del 13-dic, «Cualquier admin que lo pida». Y sobre el aviso «Error interno · Conflict»: «estaría bien que el
+mensaje se explique mejor, en castellano si es el idioma principal […] y que diga en qué afecta, si se debe reiniciar,
+si contactar en github con el creador si no pasa nada etc».
+
+**Lo que eligió** (`AskUserQuestion`, al principio): el ban de un admin que se apunta solo, **«Solo en su grupo
+(Recomendado)»**, como el ban a mano de otro admin. Los que elige el dueño siguen como él («En todos, como tú», L76).
+Y desplegar al terminar sin volver a preguntar.
+
+**Avisos para varios admins.**
+- `equipo_modo` en `bot_text_prefs`: «dueño» (defecto, y lo que vale si no se puede leer) o «libre». Se cambia arriba
+  del panel del dueño. Con «libre», cualquier admin de un grupo moderado abre `/alertas` en su privado y se apunta
+  (`equipo_apuntados`). Al dueño le llega una línea callada.
+- Cada uno en su `/alertas` (lo que ve un admin que no es el dueño): parar o reanudar sus copias (un elegido queda en
+  `equipo_pausados`, ⏸️ en el panel) y su sonido (`equipo_sonido_<uid>`, los mismos tres modos que el dueño). El `/start`
+  de un admin le dice dónde está, si puede usarlo.
+- El sonido de cada copia necesita saber si el aviso era importante, y `equipo.enviar` solo recibe el `disable_notification`
+  del dueño. `notify_prefs.sin_sonido` apunta su `importante` en un ContextVar que `enviar` lee al empezar. Funciona
+  porque cada llamada lleva el `sin_sonido(...)` en línea, y eso lo fija un test.
+- El ban de un apuntado: `equipo.solo_su_grupo` (decide en su privado, no es el dueño ni un elegido). En el aviso de
+  confianza y en los sospechosos, `federation.ban_en_un_grupo` (audita antes, banea y retira sus mensajes de ese grupo);
+  en la revisión y el flood, `solo_aqui` en el payload de `_apply_action`. No ficha destinos: eso vale para todos los
+  grupos. El aviso del dueño se queda con «🌐 Banear en todos» (`eqext:`), que firma debajo sin reclamar y solo pulsa el
+  dueño. Un admin del grupo de moderación sigue como hasta ahora: ese grupo lo monta el dueño.
+
+**Avisos de error.** El texto ya salía en el idioma del bot, pero solo traía el error de Telegram, en inglés. Ahora
+`_texto_error` dice dónde pasó (un grupo y su nombre, un botón, una tarea programada o la lectura de mensajes), qué es
+(16 errores de Telegram conocidos, explicados), en qué afecta, que no hace falta reiniciar (si se cuelga, `vigia_cuelgue`
+lo reinicia) y si es un fallo del bot. Si lo es, trae un issue de GitHub ya rellenado con versión, tipo, fichero y línea,
+sin ids ni @ (`_sin_datos`), con `&amp;` en el `href` para que Telegram no rechace el HTML. Si no se puede explicar,
+sale el error a secas: explicar nunca deja sin aviso. El de otra copia (L77) lleva las mismas preguntas.
+
+**Lo que se probó.** 27 tests en `tests/test_equipo_libre_l78.py` y 14 en `tests/test_avisos_error_l78.py`. Tres errores
+metidos a propósito (el apuntado banea en todos, las copias suenan como el dueño, los ids llegan al enlace) los caza la
+suite.
+
+**La regla.** Lo que cada instalación quiera distinto va en un ajuste con el defecto de siempre, nunca cambiando lo que
+ya tiene quien no lo toca. Y un aviso que pide algo al admin dice qué ha pasado, qué afecta y qué hacer, en su idioma.

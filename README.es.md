@@ -9,7 +9,7 @@
 [![python-telegram-bot](https://img.shields.io/badge/PTB-22.8-26A5E4?logo=telegram&logoColor=white)](https://python-telegram-bot.org/)
 [![Telethon](https://img.shields.io/badge/Telethon-1.44-blueviolet)](https://docs.telethon.dev/)
 [![Idiomas](https://img.shields.io/badge/idiomas-es%20%7C%20en%20%7C%20a%C3%B1ade%20el%20tuyo-orange)](src/locales/README.md)
-[![Tests](https://img.shields.io/badge/tests-2479%20passing-success)](#tests)
+[![Tests](https://img.shields.io/badge/tests-2521%20passing-success)](#tests)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 🌍 [**English**](README.md) · **Español**
@@ -318,7 +318,7 @@ Escribe **`/config`** en el grupo o en el privado del bot y sale un panel con bo
 
 - 🛡️ **Verificación** con botón «Soy humano», 👋 **bienvenida** y 📜 **reglas**, cada una por separado
 - 👁️ **Avisos de sospechosos** por privado, con tres niveles de rigor
-- 👥 **Más admins** (en 🔔 Avisos): eliges qué admins de tus grupos reciben también los avisos por privado y deciden con los botones. Cada decisión dice quién la tomó y cuándo
+- 👥 **Más admins** (en 🔔 Avisos): eliges qué admins de tus grupos reciben también los avisos por privado y deciden con los botones, o dejas que cualquiera de ellos se apunte en su /alertas (su ban vale solo en su grupo). Cada uno elige si le suenan. Cada decisión dice quién la tomó y cuándo
 - 🔤 **Alfabetos permitidos**: te enseña cuáles se escriben de verdad en tu grupo
 - 🛡️ **Rigor con trabajo y dinero**: normal, suave o apagado
 - 🚫 **Palabras bloqueadas**: antes de guardar te dice con cuántos mensajes reales de tu grupo habría coincidido
@@ -426,7 +426,7 @@ Contarnos que baneó a alguien legítimo vale tanto como el código: [CONTRIBUTI
 ## 🧪 Tests
 
 ```bash
-.venv/bin/python -m pytest tests/ -q     # 2479 tests
+.venv/bin/python -m pytest tests/ -q     # 2521 tests
 ```
 
 Cada detector tiene tests de lo que debe cazar **y de lo que no**, con casos reales. Un falso positivo es peor que un falso negativo.

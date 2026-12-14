@@ -24,6 +24,7 @@ from .config import load_config
 from .db import DB
 from .handlers import (
     on_readmision_callback,
+    on_equipo_extender_callback,
     on_manual_ban_callback,
     on_trust_notice_callback,
     on_chat_member,
@@ -361,6 +362,111 @@ def _conflictos_recientes(bot_data: dict, ahora: float) -> int:
     return len(recientes)
 
 
+# Errores de Telegram que se entienden (L78, 14-dic: «estaría bien que el mensaje se
+# explique mejor […] y que diga en qué afecta, si se debe reiniciar, si contactar en
+# github»): (trozo del texto, clave de la explicación, ¿es un fallo del bot?).
+_ERRORES_CONOCIDOS = (
+    ("query is too old", "query_vieja", False),
+    ("not enough rights", "sin_permisos", False),
+    ("have no rights", "sin_permisos", False),
+    ("need administrator rights", "sin_permisos", False),
+    ("chat_admin_required", "sin_permisos", False),
+    ("chat not found", "chat_no_existe", False),
+    ("bot was kicked", "chat_no_existe", False),
+    ("bot was blocked by the user", "bloqueado", False),
+    ("bot can't initiate conversation", "bloqueado", False),
+    ("user is deactivated", "bloqueado", False),
+    ("can't parse entities", "formato_roto", True),
+    ("message is too long", "muy_largo", True),
+    ("message to delete not found", "ya_borrado", False),
+    ("message can't be deleted", "ya_borrado", False),
+    ("message to edit not found", "ya_borrado", False),
+    ("database is locked", "base_ocupada", False),
+)
+
+
+def _explicar_error(err) -> tuple[str, bool]:
+    """(clave de la explicación, ¿es un fallo del bot?)."""
+    texto = str(err).lower()
+    for trozo, clave, del_bot in _ERRORES_CONOCIDOS:
+        if trozo in texto:
+            return clave, del_bot
+    return "desconocido", True
+
+
+def _donde_del_error(update, context) -> tuple[str, str]:
+    """(dónde pasó, en palabras; y su tipo: mensaje | tarea | lectura)."""
+    import html as _html
+
+    from telegram import Update as _Update
+    if isinstance(update, _Update):
+        chat = update.effective_chat
+        if update.callback_query is not None:
+            return t("main.err.donde.boton"), "mensaje"
+        if chat is not None and chat.type in ("group", "supergroup", "channel"):
+            return t("main.err.donde.grupo", grupo=_html.escape(chat.title or str(chat.id))), "mensaje"
+        if chat is not None and chat.type == "private":
+            return t("main.err.donde.privado"), "mensaje"
+        return t("main.err.donde.otro"), "mensaje"
+    job = getattr(context, "job", None)
+    if job is not None:
+        nombre = getattr(job, "name", None)
+        return t("main.err.donde.tarea", tarea=_html.escape(nombre if isinstance(nombre, str) else "?")), "tarea"
+    return t("main.err.donde.lectura"), "lectura"
+
+
+def _sin_datos(texto: str) -> str:
+    """El texto de un error sin ids ni @usuarios, para mandarlo fuera."""
+    import re
+    texto = re.sub(r"-?\d{6,}", "<id>", texto)
+    return re.sub(r"@\w{3,}", "@<usuario>", texto)
+
+
+def _enlace_issue(err, tipo: str) -> str | None:
+    """Un issue de GitHub ya rellenado con lo técnico, o None si no hay repo en GitHub."""
+    import traceback
+    from urllib.parse import quote
+
+    from . import publico
+    from .version import __version__
+    base = publico.repo_url().rstrip("/")
+    if not base.startswith("https://github.com/"):
+        return None
+    sitio = "?"
+    for f in reversed(traceback.extract_tb(err.__traceback__) if err.__traceback__ else []):
+        if "/src/" in f.filename.replace("\\", "/"):
+            sitio = f"src/{f.filename.replace(chr(92), '/').split('/src/')[-1]}:{f.lineno} ({f.name})"
+            break
+    msg = _sin_datos(str(err))[:200]
+    titulo = f"{type(err).__name__}: {msg[:80]}"
+    lugar = {"mensaje": "handling an update", "tarea": "scheduled task", "lectura": "polling"}.get(tipo, tipo)
+    cuerpo = (f"Version: {__version__}\nWhere: {lugar}\nError: {type(err).__name__}: {msg}\n"
+              f"Code: {sitio}\n\n")
+    return f"{base}/issues/new?title={quote(titulo)}&body={quote(cuerpo)}"
+
+
+def _texto_error(update, context, err) -> str:
+    """El aviso de un error inesperado: dónde, qué, en qué afecta, si reiniciar y si avisar."""
+    import html as _html
+    donde, tipo = _donde_del_error(update, context)
+    clave, del_bot = _explicar_error(err)
+    if not del_bot:
+        avisar = t("main.err.avisar.no")
+    else:
+        url = _enlace_issue(err, tipo)
+        avisar = (t("main.err.avisar.si", url=_html.escape(url, quote=True)) if url
+                  else t("main.err.avisar.si_sin_url"))
+    return t(
+        "main.internal_error",
+        donde=donde,
+        que=t(f"main.err.que.{clave}"),
+        error_type=_html.escape(type(err).__name__),
+        error_msg=_html.escape(str(err))[:300],
+        afecta=t(f"main.err.afecta.{tipo}"),
+        avisar=avisar,
+    )
+
+
 async def _on_error(update: object, context) -> None:
     """Error handler global: captura excepciones NO atrapadas en handlers y jobs.
 
@@ -396,11 +502,11 @@ async def _on_error(update: object, context) -> None:
         marca, cada = "_last_conflicto_dm", _CONFLICTO_AVISO_CADA_S
     else:
         elog.error("Excepción no capturada en handler/job", exc_info=err)
-        texto = t(
-            "main.internal_error",
-            error_type=_html.escape(type(err).__name__),
-            error_msg=_html.escape(str(err))[:300],
-        )
+        try:
+            texto = _texto_error(update, context, err)
+        except Exception as exc:  # noqa: BLE001 — explicar nunca deja sin aviso
+            elog.warning("no se pudo explicar el error: %s", exc)
+            texto = _html.escape(f"{type(err).__name__}: {err}")[:300]
         marca, cada = "_last_error_dm", 600
     try:
         cfg = context.bot_data.get("cfg")
@@ -576,6 +682,8 @@ def main() -> int:
     app.add_handler(CallbackQueryHandler(admin.on_topweekly_callback, pattern=r"^twk:"))
     # Preferencias de avisos (botón 🔕 Silenciar + toggles de /alertas)
     app.add_handler(CallbackQueryHandler(admin.on_notifpref_callback, pattern=r"^npref:"))
+    app.add_handler(CallbackQueryHandler(admin.on_equipo_mio_callback, pattern=r"^eqme:"))
+    app.add_handler(CallbackQueryHandler(on_equipo_extender_callback, pattern=r"^eqext:"))
     # Callback de review de spam (botones ✅ Legítimo / ❌ Spam en DM admin)
     from .handlers import on_pending_review_callback
     app.add_handler(CallbackQueryHandler(on_pending_review_callback, pattern=r"^prev:"))

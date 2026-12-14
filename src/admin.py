@@ -16,7 +16,7 @@ from telegram.error import TelegramError
 from . import chat_picker, learning, notify_prefs, permissions, quips, settings_sync, trust as _trust
 from .config import Config
 from .db import DB
-from .federation import federate_ban, unfederate_ban
+from .federation import ban_en_un_grupo, federate_ban, unfederate_ban
 from .i18n import t
 
 log = logging.getLogger(__name__)
@@ -45,6 +45,11 @@ async def cmd_start_entrada(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await update.effective_message.reply_text(t("eq.abierto"), parse_mode="HTML")
     if permissions.is_bot_admin(context, u.id) or await permissions.is_chat_admin_any(context, u.id):
         await cmd_start(update, context)
+        # A un admin que no es el dueño, dónde se elige recibir los avisos (L78).
+        db = context.bot_data.get("db")
+        if (not permissions.is_bot_admin(context, u.id) and db is not None
+                and (equipo.libre(db) or u.id in equipo.elegidos(db))):
+            await update.effective_message.reply_text(t("eq.start_pista"), parse_mode="HTML")
         return
     from . import publico
     await publico.responder_privado(update, context)
@@ -1153,13 +1158,78 @@ def _alertas_keyboard(db: DB, cfg: Config):
                                           callback_data=f"npref:tog:{key}")])
     # Quién más los recibe y decide (L76): una sola fila, con cuántos hay.
     from . import equipo
-    rows.append([InlineKeyboardButton(t("eq.b.panel", n=len(equipo.elegidos(db))),
+    rows.append([InlineKeyboardButton(t("eq.b.panel", n=len(equipo.reciben(db))),
                                       callback_data="npref:eq:")])
     return InlineKeyboardMarkup(rows)
 
 
-@_only_admin
 async def cmd_alertas(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/alertas: el panel del dueño; a otro admin, en privado, el suyo (L78)."""
+    u = update.effective_user
+    chat = update.effective_chat
+    if (u and chat and chat.type == "private" and not permissions.is_bot_admin(context, u.id)
+            and await permissions.is_chat_admin_any(context, u.id)):
+        await _mis_alertas(update, context)
+        return
+    await _alertas_del_dueño(update, context)
+
+
+async def _mis_alertas(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Lo de cada admin: recibir o no las copias de los avisos de sus grupos y su sonido."""
+    from . import equipo
+    db: DB = context.bot_data["db"]
+    uid = update.effective_user.id
+    grupos = await equipo.mis_grupos(context.bot, db, uid)
+    await update.effective_message.reply_text(
+        equipo.texto_mio(db, uid, grupos), parse_mode="HTML",
+        reply_markup=equipo.teclado_mio(db, uid))
+
+
+async def on_equipo_mio_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Botones del /alertas de un admin que no es el dueño: recibir o no, y el sonido."""
+    from . import equipo
+    q = update.callback_query
+    if not q or not q.data or not q.data.startswith("eqme:"):
+        return
+    db: DB = context.bot_data["db"]
+    cfg: Config = context.bot_data["cfg"]
+    uid = q.from_user.id
+    chat_id = getattr(getattr(q, "message", None), "chat_id", None)
+    if chat_id != uid or uid == cfg.admin_user_id or not await permissions.is_chat_admin_any(context, uid):
+        await q.answer(t("alerts.unknown"))
+        return
+    accion = q.data.split(":", 1)[1]
+    if accion == "rx":
+        ahora = equipo.cambiar_lo_mio(db, uid)
+        if ahora is None:
+            await q.answer(t("eq.mio.no_puede_toast"), show_alert=True)
+        else:
+            await q.answer(t("eq.mio.toast_si" if ahora else "eq.mio.toast_no"))
+            log.info("equipo: %s %s sus avisos", uid, "activa" if ahora else "para")
+            if ahora and uid not in equipo.elegidos(db):
+                # Se ha apuntado solo: el dueño lo sabe, sin sonido (L78).
+                try:
+                    await context.bot.send_message(
+                        chat_id=cfg.admin_user_id,
+                        text=t("eq.aviso_apuntado", quien=equipo._quien(q.from_user)),
+                        parse_mode="HTML",
+                        disable_notification=notify_prefs.sin_sonido(db, importante=False))
+                except TelegramError as exc:
+                    log.debug("equipo: no se pudo avisar al dueño del apuntado: %s", exc)
+    elif accion == "son" and equipo.recibe(db, uid):
+        await q.answer(t(f"alerts.sonido.{equipo.cambiar_sonido(db, uid)}"))
+    else:
+        await q.answer()
+    grupos = await equipo.mis_grupos(context.bot, db, uid)
+    try:
+        await q.edit_message_text(equipo.texto_mio(db, uid, grupos), parse_mode="HTML",
+                                  reply_markup=equipo.teclado_mio(db, uid))
+    except TelegramError as exc:
+        log.debug("mis alertas: %s", exc)
+
+
+@_only_admin
+async def _alertas_del_dueño(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Ver y activar/silenciar los avisos informativos (borrados, bans de otros admins...)."""
     db: DB = context.bot_data["db"]
     cfg: Config = context.bot_data["cfg"]
@@ -1186,6 +1256,11 @@ async def _panel_equipo(q, context, db: DB, cfg: Config, action: str, key: str) 
             return
         await q.answer(await equipo.cambiar(context.bot, db, cfg, int(key), q.from_user),
                        show_alert=True)
+    elif action == "eqm":
+        nuevo = "dueño" if equipo.libre(db) else "libre"
+        equipo.poner_modo(db, nuevo)
+        log.info("equipo: modo %s", nuevo)
+        await q.answer(t(f"eq.toast_modo_{nuevo}"), show_alert=True)
     else:
         await q.answer()
     gente = await equipo.candidatos(context.bot, db, cfg)
@@ -1210,7 +1285,7 @@ async def on_notifpref_callback(update: Update, context: ContextTypes.DEFAULT_TY
     parts = q.data.split(":")
     action = parts[1] if len(parts) > 1 else ""
     key = parts[2] if len(parts) > 2 else ""
-    if action in ("eq", "eqt", "eqv"):
+    if action in ("eq", "eqt", "eqv", "eqm"):
         await _panel_equipo(q, context, db, cfg, action, key)
         return
     if action == "son":  # sonido: importante → todo → nada → importante
@@ -1362,6 +1437,15 @@ async def on_suspicious_review_callback(update: Update, context: ContextTypes.DE
     if action == "allow":
         await q.answer(t("toast.allowed"))
         await equipo.firmar(context, q, t("review.allowed"))
+        return
+    if action == "ban" and equipo.solo_su_grupo(context, q):
+        # Se apuntó solo a los avisos: su ban vale en este grupo (L78).
+        estado = await ban_en_un_grupo(
+            context.bot, db, user_id, chat_id, rule="manual_review_ban", shadow=cfg.shadow,
+            payload={"via": "revision_sospechoso", "por": q.from_user.id})
+        await q.answer(t("toast.banned", n=1 if estado in ("ok", "shadow") else 0))
+        await equipo.firmar(context, q, t("eq.r.ban_su_grupo"),
+                            queda=equipo.boton_extender(chat_id, user_id))
         return
     if action == "ban":
         res = await federate_ban(

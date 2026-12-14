@@ -347,8 +347,9 @@ def test_elegir_avisa_por_privado_y_quien_no_abrio_el_bot_queda_marcado(tmp_db):
     assert ANA in equipo.elegidos(tmp_db) and equipo.sin_abrir(tmp_db) == {ANA}
     assert "no ha abierto el bot" in toque
     teclas = _datos(equipo.teclado(tmp_db, [(ANA, "Ana", 1)]))
-    assert teclas[0] == [f"npref:eqt:{ANA}"]
-    etiqueta = equipo.teclado(tmp_db, [(ANA, "Ana", 1)]).inline_keyboard[0][0].text
+    assert teclas[0] == ["npref:eqm:"]          # arriba, quién los recibe (L78)
+    assert teclas[1] == [f"npref:eqt:{ANA}"]
+    etiqueta = equipo.teclado(tmp_db, [(ANA, "Ana", 1)]).inline_keyboard[1][0].text
     assert etiqueta.startswith("✅ Ana") and etiqueta.endswith("⚠️")
     # Abre el bot: ya se le puede escribir.
     ctx = _ctx(tmp_db, bot)
@@ -405,9 +406,22 @@ def test_no_hay_mas_botones_de_decision_sin_firmar():
     """Todo callback registrado que edita el mensaje con su resultado pasa por aquí."""
     registrados = re.findall(r"CallbackQueryHandler\(([\w.]+), pattern=r\"\^(\w+):",
                              (SRC / "main.py").read_text(encoding="utf-8"))
-    sin_decision = {"verify", "pick", "twk", "npref", "rprop", "cfg", "clean"}
+    sin_decision = {"verify", "pick", "twk", "npref", "rprop", "cfg", "clean", "eqme"}
     nombres = {fn.split(".")[-1] for fn, prefijo in registrados if prefijo not in sin_decision}
-    assert nombres == {n for _, n in DECISIONES}
+    assert nombres == {n for _, n in DECISIONES} | {n for _, n in AMPLIACIONES}
+
+
+# Amplían una decisión ya tomada y firmada (L78): firman debajo, sin reclamar, y solo
+# los pulsa el dueño.
+AMPLIACIONES = {("handlers.py", "on_equipo_extender_callback")}
+
+
+@pytest.mark.parametrize("fichero,nombre", sorted(AMPLIACIONES))
+def test_ampliar_una_decision_firma_y_es_del_dueño(fichero, nombre):
+    fn = _fn(fichero, nombre)
+    llamadas = _llamadas(fn)
+    assert "equipo.firmar" in llamadas and "equipo.reclamar" not in llamadas
+    assert "cfg.admin_user_id" in ast.unparse(fn)
 
 
 ENVIOS_DEL_EQUIPO = {
