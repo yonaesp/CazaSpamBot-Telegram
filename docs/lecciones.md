@@ -2125,9 +2125,20 @@ la otra copia y pararla, o pedir un token nuevo a @BotFather), una vez por hora 
 error interno no lo tape. 6 tests en `tests/test_conflicto_l77.py`; dos errores metidos a propósito (avisar con el
 primero, compartir el freno) los cazan.
 
-**Lo que no se pudo saber.** De dónde salió la otra lectura. Puede ser una reconexión en la que la lectura anterior
-seguía viva en el lado de Telegram, o una llamada suelta con el token desde otro sitio. Si el token se hubiera filtrado
-y alguien leyera a menudo, se repetiría, y eso es justo lo que ahora avisa.
+**La causa, encontrada después (el admin preguntó «¿has encontrado la causa?»).** Un corte de internet del N100: el
+túnel de Cloudflare registra «no recent network activity» de 22:24:00 a 22:25:17, con una reconexión breve a las
+22:24:35. Entre las 22:24:45 y las 22:24:48 dieron el mismo `Conflict` cuatro bots con cuatro tokens distintos: este,
+el de enlaces de Amazon (systemd), `botchollos` y el `telegram_bot` de Home Assistant. Una segunda copia no explica
+cuatro tokens a la vez. Lo que pasa: el corte deja colgada en Telegram la lectura larga de cada bot; al volver la red,
+la librería abre otra, y Telegram corta una de las dos con `Conflict`. `red-vigia` mide cada 3 minutos y no lo vio.
+Para buscar la causa de un error de Telegram, mirar primero si otros bots del servidor lo dieron a la vez (journal y
+`podman logs` de todos los contenedores) y el journal de `cloudflared`.
+
+**Y un fallo de los tests que salió al documentarlo.** El commit de esta corrección, hecho en la carpeta del proyecto
+(no en un worktree), falló en el simulador: tres escenas del OCR. `src/config.py` llama a `load_dotenv()` al
+importarse, y el primer test que importaba `main` (ya lo hacía `test_auditoria_l57`) metía el `.env` de producción en
+el entorno. Pasaba suelto y en los worktrees, que no tienen `.env`. Arreglo en `tests/conftest.py`: `load_dotenv` no
+hace nada en los tests. Lo vigila `test_los_tests_no_cargan_el_env_real`, que no enseña valores si falla.
 
 **La regla.** Un error que el sondeo resuelve solo no es «error interno»: se avisa cuando se repite lo bastante como
 para que haya algo que hacer, y con un texto que lo diga.

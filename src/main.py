@@ -345,8 +345,9 @@ async def _avisar_telethon_vuelve(context) -> None:
 
 
 # «Conflict: terminated by other getUpdates request» (L77). Telegram lo da cuando dos
-# lecturas con el mismo token se pisan. Uno suelto (el 14-dic, uno en 4 días, sin otra
-# copia en ningún sitio) no deja nada que hacer: el sondeo sigue solo. Con otra
+# lecturas con el mismo token se pisan. Uno suelto sale tras un corte de red: el 14-dic,
+# tras un minuto sin internet en el N100, cuatro bots con cuatro tokens distintos lo dieron
+# en el mismo segundo, y el sondeo siguió solo. Con otra
 # copia de verdad se repite cada pocos segundos, porque cada una corta a la otra; mientras
 # tanto, cada copia recibe solo parte de los mensajes y deja pasar spam.
 _CONFLICTO_VENTANA_S = 300

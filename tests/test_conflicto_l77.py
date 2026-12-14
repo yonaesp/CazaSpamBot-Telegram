@@ -108,3 +108,15 @@ def test_el_texto_dice_que_hacer_en_los_dos_idiomas(lang, frase):
     txt = t("main.conflicto", _lang=lang, n=4, min=5)
     assert frase in txt and "@BotFather" in txt and ".env" in txt
     assert "{" not in txt and "—" not in txt
+
+
+def test_los_tests_no_cargan_el_env_real():
+    """Importar la configuración no mete el .env de producción en el entorno de los tests.
+    Sin valores en la aserción: si fallara, no debe enseñar ningún secreto."""
+    import importlib
+    import os
+
+    from src import config
+    importlib.reload(config)
+    cargado = "TELEGRAM_BOT_TOKEN" in os.environ and "ADMIN_USER_ID" in os.environ
+    assert not cargado, "los tests han cargado el .env real"

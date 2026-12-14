@@ -1,6 +1,6 @@
 # CazaSpamBot — Bot Antispam Telegram
 
-Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~29.700 LOC en `src/`, Podman, **2521 tests**, 29 detectores (un módulo cada uno en `src/detectors/`).
+Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~29.700 LOC en `src/`, Podman, **2522 tests**, 29 detectores (un módulo cada uno en `src/detectors/`).
 
 > **Estado: PRODUCCIÓN.** No es un esqueleto. Cualquier cambio afecta grupos reales con miles de usuarios. **Investiga > Confirma > Actúa.**
 
@@ -175,7 +175,7 @@ Bienvenidas (L39): `config/welcomes/<chat_id>.txt` → `generic.<lang>.txt` → 
 ## Jobs programados (`main.py`)
 
 - `_heartbeat_job` (30s) — healthcheck del contenedor y latido de `vigia_cuelgue`: si el bucle lleva 5 min sin latir, el proceso vuelca los hilos, sale con código 70 y el contenedor se relanza (el healthcheck solo marca `unhealthy`, nadie reinicia por eso); al arrancar lo cuenta por privado. Cuenta comprobaciones propias, no reloj: un proceso congelado por el sistema no se mata al volver (L61)
-- `_on_error` (no es un job): `telegram.error.Conflict` (otra lectura con el mismo token) no es «error interno». Uno suelto (sin otra copia; el sondeo sigue solo) es un WARNING; ≥3 en 5 min es otra copia del bot leyendo, que se lleva parte de los mensajes, y avisa con qué hacer, una vez por hora y con su propio freno (L77). Todo aviso de error dice dónde (grupo, botón, tarea, lectura), qué (los errores de Telegram conocidos, explicados en `_ERRORES_CONOCIDOS`), en qué afecta, que no hace falta reiniciar y, si es fallo del bot, trae un issue de GitHub rellenado sin ids ni @ (`_sin_datos`) (L78)
+- `_on_error` (no es un job): `telegram.error.Conflict` (otra lectura con el mismo token) no es «error interno». Uno suelto sale tras un corte de red (14-dic: un minuto sin internet, cuatro bots con cuatro tokens a la vez) y es un WARNING; ≥3 en 5 min es otra copia del bot leyendo, que se lleva parte de los mensajes, y avisa con qué hacer, una vez por hora y con su propio freno (L77). Todo aviso de error dice dónde (grupo, botón, tarea, lectura), qué (los errores de Telegram conocidos, explicados en `_ERRORES_CONOCIDOS`), en qué afecta, que no hace falta reiniciar y, si es fallo del bot, trae un issue de GitHub rellenado sin ids ni @ (`_sin_datos`) (L78)
 - `borrado_diferido.barrido_job` (5min) — borra los mensajes del bot vencidos que un reinicio dejó sin job. **Todo borrado programado pasa por `borrado_diferido.programar`** (o `apuntar`, si el job es propio): queda en `borrados_pendientes`; un `run_once(borrar_mensaje_job…)` a pelo no sobrevive al reinicio (hay test con `ast`; el 10-nov había 8 avisos de hasta seis meses en los grupos) (L61)
 - `_telethon_vivo_job` (5min) — Telethon se rinde tras unos reintentos y se queda desconectado hasta el siguiente reinicio: `reporter.asegurar_conexion()` reconecta, y a la tercera pasada caído avisa (suena) y otra vez al volver. Los trabajos de fondo con Telethon llevan tope (`wait_for`: reporter 90 s por reporte, `cuenta_secundaria` 10 min, `barrido_bios` 90 min, `_quien_borro` 15 s; hay test) (L61)
 - `verification.cleanup_job` (15min) — 3 tiers: kick suspicious 30min, reminder normal 3h, kick post-reminder +6h
@@ -282,4 +282,4 @@ GitHub guarda solo 14 días: `scripts/traffic_log.py` los acumula en `traffic/hi
 
 Lo nuevo va en su apartado temático de este fichero como invariante de 1-3 líneas (qué no hacer, el número medido, el test que lo fija), nunca al final por fecha. El relato (el caso, la medida, lo que se probó) va a `docs/lecciones.md` como lección nueva, con su línea en el índice, y aquí se cita con `(Ln)`. Un procedimiento de varios pasos que se usa a veces, a una skill en `.claude/skills/`. Las preferencias del admin y el estado del trabajo, a la memoria.
 
-*Actualizado: 2026-12-14 — 29 detectores, 2521 tests, 1.378 claves por idioma.*
+*Actualizado: 2026-12-14 — 29 detectores, 2522 tests, 1.378 claves por idioma.*

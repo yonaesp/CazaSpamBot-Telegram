@@ -21,6 +21,14 @@ for _var in ("GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAM
              "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_COMMON_DIR"):
     os.environ.pop(_var, None)
 
+# Los tests no cargan el .env real (L77, 14-dic-2026). `src/config.py` hace `load_dotenv()`
+# al importarse: pasada la suite en la carpeta del proyecto, el primer test que importaba
+# `main` metía en el entorno la configuración de producción (alfabetos, CAS, LLM…) y tres
+# escenas del OCR del simulador cambiaban. En un worktree, sin .env, no se veía.
+import dotenv  # noqa: E402
+
+dotenv.load_dotenv = lambda *a, **k: False
+
 
 @pytest.fixture
 def tmp_db(tmp_path):
