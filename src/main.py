@@ -343,15 +343,38 @@ async def _avisar_telethon_vuelve(context) -> None:
         logging.getLogger("antispam").warning("no se pudo avisar de la vuelta de Telethon: %s", exc)
 
 
+# «Conflict: terminated by other getUpdates request» (L77). Telegram lo da cuando dos
+# lecturas con el mismo token se pisan. Uno suelto (el 14-dic, uno en 4 días, sin otra
+# copia en ningún sitio) no deja nada que hacer: el sondeo sigue solo. Con otra
+# copia de verdad se repite cada pocos segundos, porque cada una corta a la otra; mientras
+# tanto, cada copia recibe solo parte de los mensajes y deja pasar spam.
+_CONFLICTO_VENTANA_S = 300
+_CONFLICTO_MIN = 3
+_CONFLICTO_AVISO_CADA_S = 3600
+
+
+def _conflictos_recientes(bot_data: dict, ahora: float) -> int:
+    """Apunta un conflicto y dice cuántos van en la ventana."""
+    recientes = [x for x in bot_data.get("_conflictos", []) if ahora - x < _CONFLICTO_VENTANA_S]
+    recientes.append(ahora)
+    bot_data["_conflictos"] = recientes
+    return len(recientes)
+
+
 async def _on_error(update: object, context) -> None:
     """Error handler global: captura excepciones NO atrapadas en handlers y jobs.
 
     - Red transitoria (NetworkError/TimedOut/RetryAfter): el bot se recupera solo
       con el polling; log breve sin traceback para no ensuciar.
+    - Conflicto de lectura (`Conflict`): uno suelto, WARNING; repetido, otra copia del
+      bot lee con el mismo token y se avisa con un texto que dice qué hacer (L77).
     - Error inesperado: traceback completo + aviso al admin con cooldown de 10 min
       (para no spamear si algo entra en bucle). El bot sigue vivo.
     """
-    from telegram.error import BadRequest, NetworkError, RetryAfter, TimedOut
+    import html as _html
+    import time as _t
+
+    from telegram.error import BadRequest, Conflict, NetworkError, RetryAfter, TimedOut
     elog = logging.getLogger("antispam")
     err = context.error
     # `BadRequest` hereda de `NetworkError` en PTB, pero no es la red: es un mensaje mal
@@ -360,25 +383,36 @@ async def _on_error(update: object, context) -> None:
     if isinstance(err, (NetworkError, TimedOut, RetryAfter)) and not isinstance(err, BadRequest):
         elog.warning("Red transitoria (%s): %s", type(err).__name__, err)
         return
-    elog.error("Excepción no capturada en handler/job", exc_info=err)
+    now = _t.time()
+    if isinstance(err, Conflict):
+        n = _conflictos_recientes(context.bot_data, now)
+        if n < _CONFLICTO_MIN:
+            elog.warning("Conflicto de lectura (%d en %d min; el sondeo sigue): %s",
+                         n, _CONFLICTO_VENTANA_S // 60, err)
+            return
+        elog.error("Otra copia del bot lee con el mismo token: %d conflictos en %d min",
+                   n, _CONFLICTO_VENTANA_S // 60)
+        texto = t("main.conflicto", n=n, min=_CONFLICTO_VENTANA_S // 60)
+        marca, cada = "_last_conflicto_dm", _CONFLICTO_AVISO_CADA_S
+    else:
+        elog.error("Excepción no capturada en handler/job", exc_info=err)
+        texto = t(
+            "main.internal_error",
+            error_type=_html.escape(type(err).__name__),
+            error_msg=_html.escape(str(err))[:300],
+        )
+        marca, cada = "_last_error_dm", 600
     try:
         cfg = context.bot_data.get("cfg")
         admin_id = getattr(cfg, "admin_notify_chat_id", 0) if cfg else 0
         if not admin_id:
             return
-        import time as _t
-        now = _t.time()
-        if now - context.bot_data.get("_last_error_dm", 0) < 600:
+        if now - context.bot_data.get(marca, 0) < cada:
             return
-        context.bot_data["_last_error_dm"] = now
-        import html as _html
+        context.bot_data[marca] = now
         await context.bot.send_message(
             chat_id=admin_id,
-            text=t(
-                "main.internal_error",
-                error_type=_html.escape(type(err).__name__),
-                error_msg=_html.escape(str(err))[:300],
-            ),
+            text=texto,
             parse_mode="HTML",
             disable_notification=notify_prefs.sin_sonido(context.bot_data.get("db"), importante=True),
         )

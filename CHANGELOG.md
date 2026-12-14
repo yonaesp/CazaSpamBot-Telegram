@@ -5,8 +5,10 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
-## Sin publicar · 2026-12-13 · Más admins reciben los avisos, cada decisión dice quién la tomó y un bloqueo por privado ya no es un grupo perdido
+## Sin publicar · 2026-12-14 · Más admins reciben los avisos, cada decisión dice quién la tomó y un bloqueo por privado ya no es un grupo perdido
 
+- Un corte suelto de Telegram al leer los mensajes ya no te llega como «Error interno»: el bot sigue solo. Si de
+  verdad hay otra copia del bot con el mismo token, el aviso lo dice claro y explica qué hacer.
 - Al pulsar un botón de un aviso, el aviso dice qué se decidió, quién lo decidió, el día y la hora. Antes solo se
   quitaban los botones.
 - Puedes elegir qué admins de tus grupos reciben también los avisos por privado: `/alertas` ▸ «👥 Otros admins». Cada

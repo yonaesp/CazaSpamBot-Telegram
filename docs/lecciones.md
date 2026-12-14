@@ -82,6 +82,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L74](#l74) · La cuenta robada de un veterano publica el timo en una foto, y la confianza la protegía
 - [L75](#l75) · Alguien bloquea al bot por privado y llega «Perdí acceso a un grupo»
 - [L76](#l76) · «Le he dado a nada y se queda el mensaje tal cual»: firmar cada decisión y avisar a más admins
+- [L77](#l77) · «Error interno: Conflict» por una lectura suelta que se pisó: no era otra copia
 
 ---
 
@@ -2096,3 +2097,36 @@ aviso por separado (`test_meta_avisos`, L55) reconocen ahora `equipo.enviar`: si
 **La regla.** Un aviso con botones se cierra con `equipo.reclamar` + `equipo.firmar`, nunca editándolo a mano: dejaría
 las copias de los demás con botones vivos. Un aviso de moderación nuevo va por `equipo.enviar`, nunca con `chat_id=
 cfg.admin_notify_chat_id` a pelo. Los dos los vigila un meta-test.
+
+
+<a id="l77"></a>
+## L77 · «Error interno: Conflict» por una lectura suelta que se pisó: no era otra copia
+
+**El caso (14-dic-2026, 22:24:45).** Llegó al privado, sonando, «⚠️ Error interno del bot · Conflict: terminated by
+other getUpdates request; make sure that only one bot instance is running». El admin lo pegó sin más.
+
+**Lo que se miró.**
+- Un solo `Conflict` en todo el log del contenedor (desde el 10-dic), sin cortes de red alrededor.
+- Ninguna otra copia: en el N100 solo `cazaspam-bot` (los otros `python -m src.main` son otros bots, cada uno con su
+  token); en el N6005, nada. Ningún script ni ninguna sesión llamó a `getUpdates` con este token.
+- `getWebhookInfo` a los 4 minutos: sin webhook y 0 actualizaciones pendientes. El sondeo de PTB reintenta solo tras un
+  `TelegramError` (`network_retry_loop`), así que el bot siguió leyendo.
+
+**Por qué salía como error interno.** `Conflict` hereda de `TelegramError`, no de `NetworkError`: `_on_error` no lo
+tomaba por algo de red y lo mandaba con traceback y aviso que suena. Telegram lo da cuando dos lecturas con el mismo
+token se pisan. Con otra copia de verdad se
+repite cada pocos segundos, porque cada una corta a la otra, y mientras tanto cada copia recibe solo parte de los
+mensajes: eso sí deja pasar spam.
+
+**El arreglo.** En `_on_error`, un `Conflict` se cuenta en una ventana de 5 minutos (`_conflictos_recientes`). Con menos
+de 3, un WARNING y nada más. Con 3 o más, un ERROR y el aviso `main.conflicto`, que dice qué pasa y qué hacer (buscar
+la otra copia y pararla, o pedir un token nuevo a @BotFather), una vez por hora y con su propio freno, para que el del
+error interno no lo tape. 6 tests en `tests/test_conflicto_l77.py`; dos errores metidos a propósito (avisar con el
+primero, compartir el freno) los cazan.
+
+**Lo que no se pudo saber.** De dónde salió la otra lectura. Puede ser una reconexión en la que la lectura anterior
+seguía viva en el lado de Telegram, o una llamada suelta con el token desde otro sitio. Si el token se hubiera filtrado
+y alguien leyera a menudo, se repetiría, y eso es justo lo que ahora avisa.
+
+**La regla.** Un error que el sondeo resuelve solo no es «error interno»: se avisa cuando se repite lo bastante como
+para que haya algo que hacer, y con un texto que lo diga.
