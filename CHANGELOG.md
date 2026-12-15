@@ -5,7 +5,7 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
-## Sin publicar · 2026-12-13 · Más admins reciben los avisos, cada decisión dice quién la tomó y un bloqueo por privado ya no es un grupo perdido
+## v1.8.0 · 2026-12-15 · Más admins reciben los avisos, cada decisión dice quién la tomó y un bloqueo por privado ya no es un grupo perdido
 
 - Al pulsar un botón de un aviso, el aviso dice qué se decidió, quién lo decidió, el día y la hora. Antes solo se
   quitaban los botones.
