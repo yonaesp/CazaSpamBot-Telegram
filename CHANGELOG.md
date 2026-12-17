@@ -19,7 +19,7 @@ la fecha.
 - `/notspam` vuelve a funcionar cuando el ban fue por varias reglas a la vez: antes desbaneaba, pero la misma persona
   podía volver a caer por lo mismo.
 
-## Sin publicar · 2026-12-14 · Cada admin configura sus avisos y los errores se explican
+## v1.9.0 · 2026-12-17 · Cada admin configura sus avisos y los errores se explican
 
 - Los avisos para más admins tienen una tercera forma: en `/alertas` ▸ «👥 Otros admins» puedes dejar que cualquier
   admin de tus grupos se apunte él solo desde su `/alertas`. Su ban vale solo en el grupo del aviso, y a ti te queda
