@@ -5,7 +5,7 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
-## Sin publicar · 2026-12-14 · Cada admin configura sus avisos y los errores se explican
+## v1.9.0 · 2026-12-17 · Cada admin configura sus avisos y los errores se explican
 
 - Los avisos para más admins tienen una tercera forma: en `/alertas` ▸ «👥 Otros admins» puedes dejar que cualquier
   admin de tus grupos se apunte él solo desde su `/alertas`. Su ban vale solo en el grupo del aviso, y a ti te queda
