@@ -86,9 +86,9 @@ def test_sin_saber_si_el_perfil_es_sospechoso_no_se_perdona(monkeypatch):
 
 
 def test_con_otra_regla_no_se_perdona(monkeypatch):
-    """El caso Joka (3-oct-2026): foto a los 6 s de entrar, perfil normal. Sigue baneado."""
+    """La foto con prisa tiene su propia puerta (L79); un sticker con esa prisa sigue cayendo."""
     real = [_hit("jfm_fast", 30, delta_s=6), *ADJUNTO_SOLO]
-    assert _perdon(real, _msg(photo=[object()]), monkeypatch) == ""
+    assert _perdon(real, _msg(sticker=STICKER, chat_id=-100, message_id=7), monkeypatch) == ""
     assert _perdon([*ADJUNTO_SOLO, _hit("commercial_ad", 100)], _msg(photo=[object()]), monkeypatch) == ""
 
 

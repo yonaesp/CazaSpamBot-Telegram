@@ -27,7 +27,7 @@ from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
 from . import borrado_diferido
-from . import equipo, notify_prefs, revisiones, user_signals
+from . import enlaces, equipo, notify_prefs, revisiones, user_signals
 from .db import DB
 from .detectors.unicode_script import non_allowed_ratio
 from .i18n import current_lang, t
@@ -920,7 +920,8 @@ async def _send_suspicious_review(context, db, cfg, chat, user, reasons, sig) ->
     text = (
         t("review.title") + "\n"
         + t("review.chat", title=html.escape(chat.title or str(chat.id))) + "\n"
-        + t("review.user", uid=user.id, label=html.escape(label)) + "\n"
+        + t("review.user", uid=user.id,
+            label=enlaces.al_perfil(user.id, html.escape(label), user.username)) + "\n"
         + t("review.reason", reasons=html.escape(reasons_str))
         + f"{extra}\n\n"
         + t("review.footer")

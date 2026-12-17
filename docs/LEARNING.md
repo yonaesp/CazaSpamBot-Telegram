@@ -19,7 +19,7 @@ dirección, y por eso el clasificador es deliberadamente tímido.
 |---|---|
 | `/spam` (en reply) | Combo completo de máxima confianza: guarda la muestra como `spam`, banea al autor en toda la federación, reporta a Telegram por Telethon, borra el mensaje y publica el quip. Es una orden humana, no una detección |
 | `/legal` (en reply, alias `/ham`) | Guarda la muestra como `ham`. **Solo aprende**: no revierte nada ni suprime reglas |
-| `/notspam <action_id>` | Revierte un ban ya ejecutado y suprime esa regla para ese usuario durante 7 días |
+| `/notspam <action_id>` | Revierte un ban ya ejecutado y suprime esas reglas para ese usuario durante 7 días. El botón «No era spam» del aviso de un ban hace lo mismo |
 | Botones ✅Legítimo / ❌Spam del DM de revisión | Guardan muestra `ham` o `spam` y resuelven el caso. Es la vía por la que más muestras entran sin esfuerzo |
 | `/samples` / `/samples spam 20` | Recuento por clase, o listado con el `id` de cada muestra |
 | `/forget <id>` | Borra una muestra mal etiquetada |

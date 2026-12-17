@@ -25,6 +25,7 @@ from .db import DB
 from .handlers import (
     on_readmision_callback,
     on_equipo_extender_callback,
+    on_no_era_spam_callback,
     on_manual_ban_callback,
     on_trust_notice_callback,
     on_chat_member,
@@ -685,6 +686,7 @@ def main() -> int:
     app.add_handler(CallbackQueryHandler(admin.on_notifpref_callback, pattern=r"^npref:"))
     app.add_handler(CallbackQueryHandler(admin.on_equipo_mio_callback, pattern=r"^eqme:"))
     app.add_handler(CallbackQueryHandler(on_equipo_extender_callback, pattern=r"^eqext:"))
+    app.add_handler(CallbackQueryHandler(on_no_era_spam_callback, pattern=r"^nospam:"))
     # Callback de review de spam (botones ✅ Legítimo / ❌ Spam en DM admin)
     from .handlers import on_pending_review_callback
     app.add_handler(CallbackQueryHandler(on_pending_review_callback, pattern=r"^prev:"))

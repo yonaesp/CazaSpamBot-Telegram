@@ -16,7 +16,7 @@ from telegram.error import TelegramError
 from . import chat_picker, learning, notify_prefs, permissions, quips, settings_sync, trust as _trust
 from .config import Config
 from .db import DB
-from .federation import ban_en_un_grupo, federate_ban, unfederate_ban
+from .federation import ban_en_un_grupo, federate_ban, no_era_spam, unfederate_ban
 from .i18n import t
 
 log = logging.getLogger(__name__)
@@ -1135,11 +1135,7 @@ async def cmd_notspam(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         await update.effective_message.reply_text(t("notspam.notfound"))
         return
     if row["user_id"]:
-        await unfederate_ban(
-            context.bot, db, user_id=row["user_id"],
-            revoked_by=update.effective_user.id, shadow=cfg.shadow,
-        )
-        db.suppress(row["user_id"], row["rule"], seconds=7 * 24 * 3600)
+        await no_era_spam(context.bot, db, row, por=update.effective_user.id, shadow=cfg.shadow)
     await update.effective_message.reply_text(t("notspam.done", aid=aid))
 
 

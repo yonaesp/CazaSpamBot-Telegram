@@ -75,7 +75,7 @@ def test_botones_de_callback_no_son_referido():
 
 def _ctx():
     ctx = MagicMock()
-    ctx.bot.copy_message = AsyncMock()
+    ctx.bot.forward_message = AsyncMock()
     ctx.bot.delete_message = AsyncMock()
     ctx.bot.send_message = AsyncMock()
     return ctx
@@ -112,7 +112,7 @@ async def test_sin_referido_solo_borra_pero_copia_antes(monkeypatch):
     monkeypatch.setattr(handlers, "_apply_action", aplicar)
     orden = []
     ctx = _ctx()
-    ctx.bot.copy_message.side_effect = lambda **kw: orden.append("copia")
+    ctx.bot.forward_message.side_effect = lambda **kw: orden.append("copia")
     ctx.bot.delete_message.side_effect = lambda **kw: orden.append("borrado")
     url = "https://t.me/canal_de_noticias/123"
     hecho = await handlers._moderate_via_bot_message(

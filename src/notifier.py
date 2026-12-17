@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 import aiohttp
 
+from . import enlaces
 from . import trust as _trust
 from .i18n import t
 
@@ -85,8 +86,7 @@ class Notifier:
         emoji = {"ban": "🔨", "kick": "👢", "mute": "🤐", "delete": "🗑️", "noop": "👁️"}.get(action, "ℹ️")
         mode_tag = "🌒 SHADOW" if mode == "shadow" else "🔴 ACTIVE"
 
-        # tg://user?id=X permite abrir perfil del user directamente en el cliente
-        user_link = f"<a href=\"tg://user?id={user_id}\">{html.escape(username_disp)}</a>" if user_id else html.escape(username_disp)
+        user_link = enlaces.al_perfil(user_id, html.escape(username_disp), username)
 
         # Los valores van como ARGUMENTOS: si el spam trae llaves, no se re-formatean.
         msg = t(

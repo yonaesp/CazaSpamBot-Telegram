@@ -150,6 +150,30 @@ async def _retirar_mensajes(bot: Bot, db: DB, user_id: int, chats: list[int],
     return total
 
 
+# Lo que se marca como «no era spam» no vuelve a castigar a esa persona durante este tiempo.
+NO_ERA_SPAM_S = 7 * 24 * 3600
+
+
+async def no_era_spam(bot: Bot, db: DB, accion, por: int, shadow: bool) -> dict[int, str]:
+    """Deshace una acción de `moderation_log`: la usan `/notspam` y el botón del aviso (L79).
+
+    Desbanea en todos los grupos, lo audita y calla esas reglas para esa persona. Una por
+    una: guardadas como «a+b» no callaban ninguna, porque se consultan sueltas.
+    """
+    res = await unfederate_ban(bot, db, user_id=accion["user_id"], revoked_by=por, shadow=shadow)
+    for regla in (accion["rule"] or "").split("+"):
+        if regla.strip():
+            db.suppress(accion["user_id"], regla.strip(), seconds=NO_ERA_SPAM_S)
+    db.log_action(
+        chat_id=accion["chat_id"], user_id=accion["user_id"], username=None,
+        message_id=accion["message_id"], rule="manual_admin_unban", action="noop", score=0,
+        mode=("shadow" if shadow else "active"),
+        payload={"via": "no_era_spam", "accion": accion["id"], "reglas": accion["rule"], "por": por,
+                 "chats_ok": sum(v in ("ok", "shadow") for v in res.values()), "chats": len(res)},
+    )
+    return res
+
+
 async def unfederate_ban(
     bot: Bot,
     db: DB,

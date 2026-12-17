@@ -97,15 +97,28 @@ def _text(rule: str) -> str:
     return "" if txt == key else txt
 
 
+def _con_datos(clave: str, **fmt) -> str:
+    txt = t(clave, **fmt)
+    return "" if txt == clave else txt
+
+
 def _variante(rule: str, datos) -> str:
-    """Explicación más precisa cuando una regla cubre timos distintos, o ''.
+    """Explicación más precisa cuando una regla cubre casos distintos, o ''.
 
     `investment_scam` nació para el testimonio («le di X y me devolvió más») y hoy
     caza también el sorteo de criptomonedas y el bono de casino con código. Con una
     sola frase para los tres, el aviso del casino hablaba de un testimonio que no
     estaba en el mensaje (9-dic-2026, L73), y ese texto es lo que lee el admin.
     """
-    if rule != "investment_scam" or not isinstance(datos, dict):
+    if not isinstance(datos, dict):
+        return ""
+    if rule == "first_msg_media" and datos.get("is_suspicious") is False:
+        # La frase de siempre dice «con un perfil sospechoso». El 17-dic-2026 salió con
+        # un perfil normal, y lo contrario estaba escrito en este mismo payload (L79).
+        return _con_datos("rule.first_msg_media.normal")
+    if rule in ("jfm_fast", "jfm_too_fast") and isinstance(datos.get("delta_s"), (int, float)):
+        return _con_datos(f"rule.{rule}.segundos", n=int(datos["delta_s"]))
+    if rule != "investment_scam":
         return ""
     if datos.get("multiplier") or datos.get("skeptic_flip"):
         return ""                       # es el testimonio: vale la frase de siempre
@@ -115,8 +128,7 @@ def _variante(rule: str, datos) -> str:
         clave = "rule.investment_scam.sorteo"
     else:
         return ""
-    txt = t(clave)
-    return "" if txt == clave else txt
+    return _con_datos(clave)
 
 
 def explain(rule: str, payload: dict | None = None) -> str:

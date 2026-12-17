@@ -49,7 +49,7 @@ def _envios_al_admin():
                     continue
                 kw = {k.arg: k.value for k in node.keywords if k.arg}
                 # `equipo.enviar` manda al destino de siempre y a su equipo (L76).
-                if ast.unparse(node.func) == "equipo.enviar":
+                if ast.unparse(node.func) in ("equipo.enviar", "equipo.reenviar"):
                     yield f.name, fn.name, node.lineno, kw.get("disable_notification")
                 elif (node.func.attr in ("send_message", "copy_message", "send_photo",
                                          "send_document", "forward_message")

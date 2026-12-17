@@ -240,7 +240,7 @@ class _Bot:
                   user=NS(id=user_id, username=self.ADMINS.get(user_id), first_name="Ana",
                           is_bot=False))
 
-    async def copy_message(self, **kw):
+    async def forward_message(self, **kw):
         self.orden.append("copia")
 
     async def ban_chat_member(self, chat_id, user_id, **kw):

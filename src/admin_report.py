@@ -150,10 +150,8 @@ async def handle_admin_mention(
         return
     if reported_msg_id:
         try:
-            await equipo.enviar(
-                context.bot, db, cfg, msg.chat_id, "copy_message",
-                from_chat_id=msg.chat_id,
-                message_id=reported_msg_id,
+            await equipo.reenviar(
+                context.bot, db, cfg, msg.chat_id, reported_msg_id,
                 disable_notification=notify_prefs.sin_sonido(db, importante=True),
             )
         except TelegramError as exc:

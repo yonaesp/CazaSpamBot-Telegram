@@ -175,7 +175,9 @@ def test_la_funcion_conserva_el_texto_viejo_con_trust_alto(monkeypatch):
 
 def test_en_un_grupo_basico_no_manda_ningun_enlace(monkeypatch):
     env = _enviar(True, chat_id=-4512345, username=None, monkeypatch=monkeypatch)
-    assert "<a" not in env["text"] and "None" not in env["text"] and "{" not in env["text"]
+    # El único enlace es el de la persona (L79): al mensaje no hay.
+    assert "t.me/" not in env["text"] and env["text"].count("<a ") == 1
+    assert "None" not in env["text"] and "{" not in env["text"]
 
 
 def test_sin_destino_de_avisos_no_se_manda_nada(monkeypatch):

@@ -105,6 +105,7 @@ def _ctx(db, previos=None, foro=True):
     ctx = MagicMock()
     ctx.bot.id = 8837782565
     ctx.bot.set_message_reaction = AsyncMock()
+    ctx.bot.forward_message = AsyncMock()
     ctx.bot.copy_message = AsyncMock()
     enviados = iter(range(451508, 451600))
     ctx.bot.send_message = AsyncMock(side_effect=lambda **kw: NS(message_id=next(enviados)))
@@ -142,8 +143,8 @@ PREVIOS_REALES = [
 async def test_el_caso_real_enlaza_el_spam_y_no_el_mensaje_de_otro_tema(db):
     ctx = _ctx(db, PREVIOS_REALES)
     await admin_report.handle_admin_mention(ctx, db, _admin())
-    ctx.bot.copy_message.assert_awaited_once()
-    assert ctx.bot.copy_message.await_args.kwargs["message_id"] == 451503
+    ctx.bot.forward_message.assert_awaited_once()
+    assert ctx.bot.forward_message.await_args.kwargs["message_id"] == 451503
     texto = _privados(ctx)[0]["text"]
     assert "https://t.me/AlexaEsp/451503" in texto and "451505" not in texto
     assert db.find_admin_report_by_reported(CHAT, 451503) is not None
@@ -154,7 +155,7 @@ async def test_en_un_tema_busca_el_anterior_de_ese_tema(db):
     previos = [_tl(451505, 1, tema=None), _tl(451504, 2, tema=TEMA_ECHO)]
     ctx = _ctx(db, previos)
     await admin_report.handle_admin_mention(ctx, db, _admin(tema=TEMA_ECHO))
-    assert ctx.bot.copy_message.await_args.kwargs["message_id"] == 451504
+    assert ctx.bot.forward_message.await_args.kwargs["message_id"] == 451504
     confirmacion = [c.kwargs for c in ctx.bot.send_message.await_args_list if c.kwargs["chat_id"] == CHAT][0]
     assert confirmacion["message_thread_id"] == TEMA_ECHO
 
@@ -172,7 +173,7 @@ async def test_editar_el_admin_no_repite_el_aviso(db):
 async def test_sin_cuenta_secundaria_en_un_foro_no_adivina_pero_avisa(db):
     ctx = _ctx(db, previos=None)
     await admin_report.handle_admin_mention(ctx, db, _admin(foro=True))
-    ctx.bot.copy_message.assert_not_awaited()
+    ctx.bot.forward_message.assert_not_awaited()
     privados = _privados(ctx)
     assert len(privados) == 1
     assert "https://t.me/AlexaEsp/451506" in privados[0]["text"]  # al propio @admin
@@ -182,12 +183,13 @@ async def test_sin_cuenta_secundaria_en_un_foro_no_adivina_pero_avisa(db):
 async def test_sin_cuenta_secundaria_en_un_grupo_normal_sigue_el_id_anterior(db):
     ctx = _ctx(db, previos=None)
     await admin_report.handle_admin_mention(ctx, db, _admin(foro=False))
-    assert ctx.bot.copy_message.await_args.kwargs["message_id"] == 451505
+    assert ctx.bot.forward_message.await_args.kwargs["message_id"] == 451505
 
 
 @pytest.mark.asyncio
 async def test_si_la_copia_falla_el_aviso_sale_igual(db):
     ctx = _ctx(db, PREVIOS_REALES)
+    ctx.bot.forward_message = AsyncMock(side_effect=BadRequest("Message can't be forwarded"))
     ctx.bot.copy_message = AsyncMock(side_effect=BadRequest("Message can't be copied"))
     await admin_report.handle_admin_mention(ctx, db, _admin())
     assert len(_privados(ctx)) == 1

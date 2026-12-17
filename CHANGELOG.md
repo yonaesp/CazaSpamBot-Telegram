@@ -5,6 +5,20 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
+## Sin publicar · 2026-12-17 · La foto mandada nada más entrar y un botón para deshacer un ban
+
+- Quien entra y manda una foto a los pocos segundos ya no acaba baneado si el bot ha mirado la foto, no dice nada malo y
+  el perfil es normal. Te llega un aviso con los botones de siempre. Un sticker, un vídeo o un enlace con esa prisa
+  siguen siendo ban.
+- El aviso de un ban trae el botón «No era spam»: desbanea en todos los grupos y deja escrito quién lo hizo y cuándo.
+- Los avisos reenvían el mensaje en vez de copiarlo: se ve de quién es, a qué hora lo mandó y de dónde venía.
+- El nombre de la persona enlaza a su perfil en más avisos. Si oculta su cuenta, Telegram no deja enlazarla: el aviso lo
+  dice y enseña su bio, sus fotos y la antigüedad.
+- El motivo de un aviso ya no dice «perfil sospechoso» cuando el perfil era normal, y dice a los cuántos segundos
+  escribió.
+- `/notspam` vuelve a funcionar cuando el ban fue por varias reglas a la vez: antes desbaneaba, pero la misma persona
+  podía volver a caer por lo mismo.
+
 ## Sin publicar · 2026-12-14 · Cada admin configura sus avisos y los errores se explican
 
 - Los avisos para más admins tienen una tercera forma: en `/alertas` ▸ «👥 Otros admins» puedes dejar que cualquier

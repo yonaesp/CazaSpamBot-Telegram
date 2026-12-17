@@ -84,6 +84,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L76](#l76) · «Le he dado a nada y se queda el mensaje tal cual»: firmar cada decisión y avisar a más admins
 - [L77](#l77) · «Error interno: Conflict» por una lectura suelta que se pisó: no era otra copia
 - [L78](#l78) · «Cada uno lo configure como quiera»: admins que se apuntan solos y avisos de error que se explican
+- [L79](#l79) · La portada de una noticia a los 9 segundos: la prisa no es contenido
 
 ---
 
@@ -2186,3 +2187,56 @@ suite.
 
 **La regla.** Lo que cada instalación quiera distinto va en un ajuste con el defecto de siempre, nunca cambiando lo que
 ya tiene quien no lo toca. Y un aviso que pide algo al admin dice qué ha pasado, qué afecta y qué hacer, en su idioma.
+
+<a id="l79"></a>
+## L79 · La portada de una noticia a los 9 segundos: la prisa no es contenido
+
+**El caso (17-dic-2026, 02:33, Windows 11).** «enchantment» entró, pulsó el botón de verificación a los 3 s y a los 9 s
+mandó una imagen sin texto: la portada de una noticia de Computer Hoy («a partir de 2027 ya no podrás usar Rufus para
+saltarte los requisitos de instalación de Windows 11»). `jfm_fast` 30 + `first_msg_media` 90 = 120: baneado en los cuatro
+grupos. El admin: «no era spam […] estaría bien poner el perfil clicable, quizás reenviar su mensaje en vez de copiar».
+Desbaneado con su OK.
+
+**Cuatro fallos en un aviso.**
+1. La decisión. El bot había leído la imagen dos veces (135 y 120 caracteres) sin que saltara nada, y el perfil era
+   normal. El perdón de L64 pide que el adjunto sea la única regla, y la prisa lo impedía. L64 dejó esa combinación como
+   ban por un solo caso, el de Joka, cuando el OCR todavía no cazaba los sorteos cripto.
+2. El motivo mentía: «con un perfil sospechoso», con `is_suspicious: false` en el propio payload. L64 ya lo había visto
+   y solo cambió «una foto o vídeo» por «un adjunto».
+3. El nombre llegaba sin enlace.
+4. No se podía deshacer desde el aviso.
+
+**Medido.** `jfm_fast` + `first_msg_media` con el perfil normal, en todo `moderation_log`: 3 casos. Joka (sorteo cripto,
+3-oct) y el bono del casino (27-nov) caen hoy por lo que dice la foto; el tercero es este. La prisa no aportaba ningún
+acierto que el contenido no dé ya.
+
+**Lo que se hizo con la decisión.** `_foto_con_prisa`, tercera puerta de `_perdon_por_contenido_limpio` (decisión del
+admin: «no banear y avisarte», para cualquier foto que el bot haya podido mirar, tenga texto o no). Pasa por las
+condiciones de L64 (sin enlace, mención, botones, reenvío ni vía bot) y exige además que la imagen se haya leído de
+verdad. `_hits_de_la_imagen` devuelve una lista vacía también sin OCR, con la descarga fallida o sin tiempo, así que la
+caché guarda si se llegó a mirar (`_imagen_mirada`). Siguen siendo ban con esa prisa: un sticker, un vídeo, una foto que
+no se pudo leer, y todo lo que llegue antes de 5 s (`jfm_too_fast`).
+
+**El enlace al perfil.** Se probó con el bot de verdad, mandando avisos al privado y borrándolos. Telegram acepta
+`<a href="tg://user?id=…">` y, si la persona oculta su cuenta al reenviar, quita la entidad sin dar error: el nombre llega
+como texto. Reenviar su mensaje no lo arregla, porque es el mismo ajuste (`MessageOriginHiddenUser`). Con la cuenta
+visible funcionan los dos. `tg://openmessage?user_id=` y `t.me/@id…` no se filtran, pero al admin no le abrieron el
+perfil. Por eso: se reenvía (`equipo.reenviar`, con la copia de respaldo), `equipo.oculta_su_cuenta` lee en el reenvío si
+la cuenta está oculta, y entonces el aviso lo dice y trae el perfil de `_perfil_para_aviso`. Como leerlo tarda, el
+mensaje se borra del grupo antes de montar el aviso. Los enlaces por id escritos a mano en otros avisos pasan por
+`enlaces.al_perfil` (hay test con `ast`).
+
+**«No era spam».** Ya existía `/notspam <id>`, pero callaba la regla tal como se guarda, «jfm_fast+first_msg_media», y al
+juzgar se pregunta por cada una: con dos reglas no callaba ninguna. Tampoco auditaba. El botón y el comando usan ahora
+`federation.no_era_spam`: desbanea, audita y calla cada regla por separado 7 días para esa persona. Lo pulsa el dueño o un
+admin elegido por él; quien se apuntó solo, no (su palabra vale en su grupo y el ban es de todos). Solo lo que juzga el
+dueño enseña al clasificador.
+
+**Lo que no se tocó.** `jfm_cron` + una foto (escribir justo a las 24 h de entrar) también suma ban por pura forma; no hay
+ningún caso.
+
+**Lo que se probó.** `tests/test_foto_rapida_l79.py`, cuatro escenas en el simulador (la noticia, una foto sin letras, el
+casino con la misma prisa y la que no da tiempo a leer) y nueve errores metidos a propósito, todos cazados.
+
+**La regla.** «No ha saltado nada» no es «lo he mirado y está limpio»: quien perdona por contenido tiene que saber que se
+leyó. Y una excepción que se dejó por un caso se vuelve a medir cuando cambia lo que caza ese caso.

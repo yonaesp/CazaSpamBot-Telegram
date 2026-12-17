@@ -53,6 +53,11 @@ class _Bot:
         self.enviados.append({"chat_id": chat_id, "text": text, "message_id": self._n, **kw})
         return SimpleNamespace(chat_id=chat_id, message_id=self._n)
 
+    async def forward_message(self, chat_id, from_chat_id, message_id, **kw):
+        self._n += 1
+        self.enviados.append({"chat_id": chat_id, "reenvio_de": message_id, "message_id": self._n})
+        return SimpleNamespace(message_id=self._n, forward_origin=None)
+
     async def copy_message(self, chat_id, from_chat_id, message_id, **kw):
         self._n += 1
         self.enviados.append({"chat_id": chat_id, "copia_de": message_id, "message_id": self._n})
@@ -375,6 +380,7 @@ DECISIONES = {   # callback → ¿lo decide también el equipo?
     ("handlers.py", "on_trust_notice_callback"): True,
     ("handlers.py", "on_pending_review_callback"): True,
     ("handlers.py", "on_flood_callback"): True,
+    ("handlers.py", "on_no_era_spam_callback"): True,
     ("admin.py", "on_suspicious_review_callback"): True,
     ("cuenta_robada.py", "on_callback"): False,     # su propia regla: admins del grupo
     ("handlers.py", "on_manual_ban_callback"): False,   # vigilan a otros admins: del dueño
@@ -443,11 +449,11 @@ def test_los_avisos_de_moderacion_van_por_el_equipo_y_ninguno_a_pelo():
             if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             llamadas = _llamadas(fn)
-            if "equipo.enviar" in llamadas:
+            if {"equipo.enviar", "equipo.reenviar"} & llamadas:
                 usan.add((f.name, fn.name))
                 for n in ast.walk(fn):
                     if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                            and n.func.attr in ("send_message", "copy_message", "send_photo")
+                            and n.func.attr in ("send_message", "copy_message", "send_photo", "forward_message")
                             and any(k.arg == "chat_id" and "admin_notify_chat_id" in ast.unparse(k.value)
                                     for k in n.keywords)):
                         a_pelo.append(f"{f.name}:{n.lineno}")

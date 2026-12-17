@@ -297,7 +297,7 @@ async def enviar(bot, db, cfg, origen: int | None, metodo: str = "send_message",
     if not otros:
         return principal
     hechas = await _copias(bot, db, metodo, otros, kw, importante)
-    if metodo == "copy_message":
+    if metodo in ("copy_message", "forward_message"):
         return principal   # la copia del mensaje no lleva botones: nada que firmar
     pid = getattr(principal, "message_id", None)
     if hechas and principal is not None and pid is not None:
@@ -306,6 +306,37 @@ async def enviar(bot, db, cfg, origen: int | None, metodo: str = "send_message",
         except Exception as exc:  # noqa: BLE001
             log.warning("equipo: no se pudieron apuntar las copias de %s: %s", pid, exc)
     return principal
+
+
+async def reenviar(bot, db, cfg, origen: int, message_id: int, **kw):
+    """El mensaje de alguien, tal cual, encima de su aviso (pedido del admin, L79).
+
+    Reenviado y no copiado: dice de quién es, a qué hora lo mandó y, si a su vez era un
+    reenvío, de dónde venía. Si Telegram no deja reenviarlo, se copia como antes. Lanza
+    `TelegramError` si tampoco se puede copiar: quien llama lo protege aparte (L55).
+    """
+    try:
+        return await enviar(bot, db, cfg, origen, "forward_message",
+                            from_chat_id=origen, message_id=message_id, **kw)
+    except BadRequest as exc:
+        log.debug("equipo: el mensaje %s de %s no se puede reenviar, se copia: %s",
+                  message_id, origen, exc)
+        return await enviar(bot, db, cfg, origen, "copy_message",
+                            from_chat_id=origen, message_id=message_id, **kw)
+
+
+def oculta_su_cuenta(reenviado, nombre: str | None) -> bool:
+    """¿La persona no deja que se enlace su cuenta? Lo dice su mensaje ya reenviado.
+
+    Es el mismo ajuste de privacidad que hace que Telegram quite, sin avisar, el enlace
+    `tg://user?id=` de un aviso (medido el 17-dic-2026 con el bot de verdad). Se compara
+    el nombre porque un mensaje que ya era un reenvío trae el origen de otra persona.
+    """
+    origen = getattr(reenviado, "forward_origin", None)
+    if getattr(origen, "type", None) != "hidden_user" or not nombre:
+        return False
+    visto = getattr(origen, "sender_user_name", None)
+    return isinstance(visto, str) and visto.strip().startswith(nombre.strip())
 
 
 # ------------------------------------------------------------ decidir

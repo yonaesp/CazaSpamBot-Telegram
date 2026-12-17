@@ -9,7 +9,7 @@
 [![python-telegram-bot](https://img.shields.io/badge/PTB-22.8-26A5E4?logo=telegram&logoColor=white)](https://python-telegram-bot.org/)
 [![Telethon](https://img.shields.io/badge/Telethon-1.44-blueviolet)](https://docs.telethon.dev/)
 [![Languages](https://img.shields.io/badge/languages-es%20%7C%20en%20%7C%20add%20yours-orange)](src/locales/README.md)
-[![Tests](https://img.shields.io/badge/tests-2522%20passing-success)](#tests)
+[![Tests](https://img.shields.io/badge/tests-2576%20passing-success)](#tests)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 🌍 **English** · [**Español**](README.es.md)
@@ -367,7 +367,7 @@ Only the **bot admin** (`ADMIN_USER_ID`) can change things. **Each group's admin
 | `/warn` `/warns` `/rmwarn` `/resetwarns` `/warnlimit` `/warnaction` | Progressive warnings |
 | `/spam` · `/legal` | Teach the bot (replying to a message) |
 | `/scan` (`/analizar`) | Would it catch this message? (replying to it) |
-| `/notspam <id>` · `/forget <id>` | Undo a false positive · delete a learned sample |
+| `/notspam <id>` · `/forget <id>` | Undo a false positive (or the "Not spam" button on the alert) · delete a learned sample |
 | `/whitelist @user` | Mark someone as untouchable |
 | `/stats` `/recent` `/top` `/topweekly` | Stats and rankings |
 | `/verificacion` (`/verification`) | Human verification per group |
@@ -427,7 +427,7 @@ Telling us about a legitimate member it banned is as useful as code: [CONTRIBUTI
 ## 🧪 Tests
 
 ```bash
-.venv/bin/python -m pytest tests/ -q     # 2522 tests
+.venv/bin/python -m pytest tests/ -q     # 2576 tests
 ```
 
 Every detector has tests for what it must catch **and what it must not**, built from real cases. A false positive is worse than a false negative.

@@ -554,6 +554,8 @@ _CASINO = (
     "you can withdraw the bonus immediately. How to claim your reward: 1. Go to buovex.com "
     "2. Enter the special promo code: FORTUNE 3. Receive your $3,200 bonus - play or withdraw. "
     "This post will be deleted one hour after publication, so only the fastest will get the bonus.")
+_NOTICIA = ("Computer Hoy Es oficial, a partir de 2027 ya no podrás usar Rufus para saltarte los requisitos "
+            "de instalación de Windows 11")
 _PERFIL = (
     "Joined May 2009 1,024 Following 2.1M Followers Posts Replies Highlights Media Pinned New "
     "video is out now, this post will be deleted tomorrow. Don't miss your chance to watch it")
@@ -642,6 +644,37 @@ async def escenas_imagen(s: Sim, cid: int) -> None:
         _comprueba(s, "y si tampoco se puede leer después, no actúa y lo dice por privado",
                    accion is None and "no he podido leer" in al_admin(antes).lower())
 
+        # La foto mandada a los 9 s de entrar (L79): decide lo que dice, no la prisa.
+        print("\n== Entra y a los 9 segundos manda una foto (L79) ==")
+        cargada[0] = False
+
+        async def recien(i, nombre, fid, texto):
+            u = _nuevo(i, nombre)
+            await s.entra(cid, u)
+            avanza(0.15)
+            lee[fid] = texto
+            ultima[0] = fid
+            t0, antes = RELOJ[0], len(LLAMADAS)
+            await s.escribe(cid, u, _foto(fid))
+            if tareas:
+                await asyncio.gather(*tareas)
+                tareas.clear()
+            return s.accion(cid, u["id"], t0), al_admin(antes)
+
+        (accion, detalle), aviso = await recien(78, "enchantment", "noticia", _NOTICIA)
+        _comprueba(s, f"la portada de una noticia → {accion or 'nada'} (se esperaba nada, y aviso)",
+                   accion is None and "no hay nada malo" in aviso)
+        (accion, detalle), aviso = await recien(79, "Rosa Gil", "pantalla", "")
+        _comprueba(s, f"una foto sin letras → {accion or 'nada'} (se esperaba nada, y aviso)",
+                   accion is None and "no hay nada malo" in aviso)
+        (accion, detalle), aviso = await recien(80, "Promo 3", "casino6", _CASINO)
+        _comprueba(s, f"el casino, con la misma prisa → {accion or 'nada'} [{detalle}] (se esperaba ban)",
+                   accion == "ban" and "investment_scam" in detalle)
+        cargada[0] = True
+        (accion, detalle), aviso = await recien(81, "Luis Rey", "noticia2", _NOTICIA)
+        _comprueba(s, f"si no da tiempo a leerla, sigue siendo ban → {accion or 'nada'} [{detalle}]",
+                   accion == "ban" and detalle == "jfm_fast+first_msg_media 120")
+
         # La cuenta robada de un veterano (L74): la misma foto, pero de quien llevaba
         # años en el grupo y vuelve tras meses callado. La confianza no la protege.
         print("\n== El veterano callado que vuelve con el timo en una foto (L74) ==")
@@ -674,9 +707,9 @@ async def escenas_imagen(s: Sim, cid: int) -> None:
         _comprueba(s, f"callada 4 meses y vuelve con la foto del casino → {accion or 'nada'} "
                       f"[{detalle}] (se esperaba ban por cuenta robada, 120)",
                    accion == "ban" and detalle == "cuenta_robada 120")
-        _comprueba(s, "la foto se copia al privado antes de banear, y el aviso trae lo que decía",
-                   "copyMessage" in pasos and "banChatMember" in pasos
-                   and pasos.index("copyMessage") < pasos.index("banChatMember")
+        _comprueba(s, "la foto se reenvía al privado antes de banear, y el aviso trae lo que decía",
+                   "forwardMessage" in pasos and "banChatMember" in pasos
+                   and pasos.index("forwardMessage") < pasos.index("banChatMember")
                    and "Ha vuelto con una imagen" in aviso and "código promocional" in aviso)
 
         (accion, detalle), _p, _a = await veterano(77, "Sergio Mena", 120, "casino5", _CASINO,

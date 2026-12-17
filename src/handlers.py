@@ -67,7 +67,7 @@ from .detectors import reaction_farming as react_det
 from .detectors import tg_deeplink as tgdeep_det
 from .detectors import unicode_script as script_det
 from .detectors import url_blocklist as url_det
-from .federation import ban_en_un_grupo, federate_ban, unfederate_ban
+from .federation import ban_en_un_grupo, federate_ban, no_era_spam, unfederate_ban
 from .notifier import Notifier
 from .scoring import Decision, decide
 
@@ -389,16 +389,24 @@ def _retraso_desde_la_entrada(seen_row, msg) -> float | None:
 
 # Lo que dio cada imagen, unos minutos: la misma foto la leen la regla y el perdón, y
 # con la segunda lectura enderezada (L68) cada pasada puede costar un par de segundos.
-_IMAGENES_LEIDAS: dict[tuple, tuple[float, list]] = {}
+_IMAGENES_LEIDAS: dict[tuple, tuple[float, list, bool]] = {}
 
 
-def _recordar_lectura(clave: tuple, hits: list) -> None:
+def _recordar_lectura(clave: tuple, hits: list, mirada: bool = True) -> None:
+    """`mirada=False`: se apunta para no repetir la lectura, pero no se llegó a leer."""
     ahora = time.time()
     if len(_IMAGENES_LEIDAS) > 200:
-        for k, (ts, _h) in list(_IMAGENES_LEIDAS.items()):
+        for k, (ts, _h, _m) in list(_IMAGENES_LEIDAS.items()):
             if ahora - ts > 300:
                 del _IMAGENES_LEIDAS[k]
-    _IMAGENES_LEIDAS[clave] = (ahora, list(hits))
+    _IMAGENES_LEIDAS[clave] = (ahora, list(hits), mirada)
+
+
+def _imagen_mirada(msg) -> bool:
+    """¿Se ha leído de verdad la imagen de este mensaje? Que no saltara nada no lo prueba:
+    sin OCR, con la descarga fallida o sin tiempo tampoco salta nada (L73, L79)."""
+    ya = _IMAGENES_LEIDAS.get((msg.chat_id, msg.message_id))
+    return ya is not None and ya[2]
 
 
 def _juzgar_texto_de_imagen(db: DB, cfg: Config, msg, texto: str,
@@ -579,9 +587,8 @@ async def _robada_por_imagen(context, db: DB, cfg: Config, msg, user, real: list
     # La copia al privado va ANTES del ban: su limpieza se lleva el mensaje (L55).
     if cfg.admin_notify_chat_id and not cfg.shadow:
         try:
-            await equipo.enviar(
-                context.bot, db, cfg, msg.chat_id, "copy_message", from_chat_id=msg.chat_id,
-                message_id=msg.message_id,
+            await equipo.reenviar(
+                context.bot, db, cfg, msg.chat_id, msg.message_id,
                 disable_notification=notify_prefs.sin_sonido(db, importante=False),
             )
         except TelegramError as exc:
@@ -652,7 +659,7 @@ async def _hits_de_la_imagen(context, db: DB, cfg: Config, msg, user,
                     user.id, msg.chat_id, msg.message_id)
         # Apuntada sin hits: el perdón de este mismo mensaje no la vuelve a leer ni
         # lanza un segundo reintento. El reintento escribe encima lo que lea.
-        _recordar_lectura(clave, [])
+        _recordar_lectura(clave, [], mirada=False)
         context.application.create_task(
             _reintentar_imagen_aparte(context, db, cfg, msg, user, datos, primero, vuelta),
             update=None)
@@ -799,9 +806,9 @@ def _solo_adjunto_de_perfil_normal(msg, msg_txt, real: list[Hit]) -> bool:
     `verification.sospecha_para_adjunto`: no tener @ ni foto no cuenta (L67).
 
     Sigue cayendo como siempre: el adjunto con enlace, mención, botones, reenvío o
-    mandado vía bot, y toda combinación con otra regla (la prisa incluida: el caso
-    Joka, foto a los 6 s de entrar). `is_suspicious` tiene que ser False de verdad:
-    un hit sin ese dato no se perdona.
+    mandado vía bot, y toda combinación con otra regla (la prisa incluida, salvo la
+    foto leída y limpia de `_foto_con_prisa`). `is_suspicious` tiene que ser False de
+    verdad: un hit sin ese dato no se perdona.
     """
     if len(real) != 1 or real[0].rule != "first_msg_media":
         return False
@@ -817,6 +824,21 @@ def _solo_adjunto_de_perfil_normal(msg, msg_txt, real: list[Hit]) -> bool:
         if getattr(e, "type", None) in ("url", "text_link", "mention", "text_mention"):
             return False
     return True
+
+
+def _foto_con_prisa(real: list[Hit]) -> bool:
+    """¿Han saltado justo estas dos: el adjunto y haber escrito entre 5 y 30 s tras entrar?
+
+    Caso real (17-dic-2026, Windows 11): «enchantment» entró, pulsó el botón de
+    verificación a los 3 s y a los 9 s mandó la portada de una noticia sobre Windows 11.
+    90 + 30 = 120: baneado en los cuatro grupos, con el perfil normal y la imagen leída
+    sin nada malo. Medido en todo `moderation_log`: esta pareja con el perfil normal ha
+    saltado 3 veces. Las otras dos (el sorteo cripto de Joka y el bono del casino) hoy
+    caen por lo que dice la foto, así que la prisa no aporta ningún acierto.
+
+    `jfm_too_fast` (menos de 5 s) y `jfm_cron` no entran: ver `_REGLAS_DE_FORMA`.
+    """
+    return len(real) == 2 and {h.rule for h in real} == {"first_msg_media", "jfm_fast"}
 
 
 async def _perdon_por_contenido_limpio(
@@ -850,14 +872,22 @@ async def _perdon_por_contenido_limpio(
 
     Segunda puerta, sin exigir texto propio: `_solo_adjunto_de_perfil_normal`. Lo de
     la imagen vale igual para las dos.
+
+    Tercera, la foto mandada con prisa (`_foto_con_prisa`, decisión del admin, L79): pasa
+    por la segunda y además exige que la imagen se haya leído. Un sticker, un vídeo o una
+    foto que no se pudo mirar siguen siendo ban con esa prisa.
     """
+    con_prisa = _foto_con_prisa(real)
+    if con_prisa:
+        real = [h for h in real if h.rule == "first_msg_media"]
     if any(h.rule not in _REGLAS_DE_FORMA for h in real):
         return ""
     if _forward_de_fuera(real):
         return ""
     texto = _texto_propio_sustantivo(msg_txt)
-    solo_adjunto = not texto and _solo_adjunto_de_perfil_normal(msg, msg_txt, real)
-    if not texto and not solo_adjunto:
+    solo_adjunto = ((con_prisa or not texto)
+                    and _solo_adjunto_de_perfil_normal(msg, msg_txt, real))
+    if not solo_adjunto and (con_prisa or not texto):
         return ""
     if _ENLACE_O_MENCION.search(texto):
         return ""
@@ -874,6 +904,8 @@ async def _perdon_por_contenido_limpio(
             return ""
         if any(de_la_imagen):
             return ""
+    if con_prisa:
+        return t("reason.foto_con_prisa") if _imagen_mirada(msg) else ""
     if solo_adjunto:
         return t("reason.solo_adjunto")
     return t("reason.solo_forma", reglas=", ".join(h.rule for h in real))
@@ -1166,7 +1198,7 @@ async def _check_admin_ban_abuse(context, db, cfg, cmu) -> None:
         "hdl.admin_abuse_alert",
         chat=_h.escape(chat.title or str(chat.id)),
         admin_id=admin_id,
-        admin_label=_h.escape(label),
+        admin_label=enlaces.al_perfil(admin_id, _h.escape(label), actor.username),
         n=n,
         hours=cfg.admin_ban_abuse_window_h,
     )
@@ -1900,9 +1932,9 @@ async def _notify_manual_ban(
         chat=_h.escape(chat.title or str(chat.id)),
         action=new_status_label,
         actor_id=actor.id,
-        actor_label=_h.escape(actor_label),
+        actor_label=enlaces.al_perfil(actor.id, _h.escape(actor_label), actor.username),
         target_id=target.id,
-        target_label=_h.escape(target_label),
+        target_label=enlaces.al_perfil(target.id, _h.escape(target_label), target.username),
         when=last_msg_when,
         last_msg=_h.escape(last_msg_text[:500]),
         perfil=await _perfil_para_aviso(context, target, chat.id),
@@ -3214,7 +3246,7 @@ async def _send_trust_notice(
         # en `reason` y lo elige quien monta el canal de spam. Un canal llamado
         # «<b>Signals» dejaba el HTML sin cerrar, Telegram rechazaba el mensaje
         # entero y el aviso se perdía en silencio: el spammer decidía si te enterabas.
-        name=_h.escape((user.first_name or "user")[:40]),
+        name=enlaces.al_perfil(user.id, _h.escape((user.first_name or "user")[:40]), user.username),
         trust=_trust.render_trust(trust) + _porque_confianza(db, msg.chat_id, user.id),
         chat=_h.escape(str(msg.chat.title or msg.chat_id)),
         rules=_h.escape(", ".join(rules)),
@@ -3453,6 +3485,17 @@ async def _send_review_request(
         log.warning("review DM admin fallo: %s", exc)
 
 
+def _ensenar(db: DB, cfg: Config, chat_id: int, user_id: int, text: str, label: str) -> None:
+    """Guarda un mensaje que el dueño ha juzgado como muestra del clasificador."""
+    if not text or len(text) < 5:
+        return
+    norm = learning.normalize(text)
+    db.add_sample(
+        text_norm=norm, text_hash=learning.text_hash(norm), label=label,
+        added_by=cfg.admin_user_id, chat_id=chat_id, source_user=user_id,
+    )
+
+
 async def on_pending_review_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Maneja botones Legítimo/Spam del DM admin sobre msgs en review."""
     q = update.callback_query
@@ -3484,12 +3527,8 @@ async def on_pending_review_callback(update: Update, context: ContextTypes.DEFAU
 
     if verdict == "legit":
         # Añadir a samples ham + borrar aviso público (no suprime reglas: eso lo da la confianza)
-        if aprende and text and len(text) >= 5:
-            norm = learning.normalize(text)
-            db.add_sample(
-                text_norm=norm, text_hash=learning.text_hash(norm), label="ham",
-                added_by=cfg.admin_user_id, chat_id=chat_id, source_user=user_id,
-            )
+        if aprende:
+            _ensenar(db, cfg, chat_id, user_id, text, "ham")
         # Borrar el aviso público
         if public_id:
             try:
@@ -3508,12 +3547,8 @@ async def on_pending_review_callback(update: Update, context: ContextTypes.DEFAU
         return
 
     # verdict == "spam": ejecutar ban federado + delete + samples spam
-    if aprende and text and len(text) >= 5:
-        norm = learning.normalize(text)
-        db.add_sample(
-            text_norm=norm, text_hash=learning.text_hash(norm), label="spam",
-            added_by=cfg.admin_user_id, chat_id=chat_id, source_user=user_id,
-        )
+    if aprende:
+        _ensenar(db, cfg, chat_id, user_id, text, "spam")
     # Borrar msg original + ban federado (o solo aquí, si decide un apuntado: L78)
     solo = equipo.solo_su_grupo(context, q)
     decision = Decision(
@@ -3730,9 +3765,8 @@ async def _moderate_via_bot_message(context, db, cfg, msg, user) -> bool:
     # sin poder ver qué era.
     if cfg.admin_notify_chat_id:
         try:
-            await equipo.enviar(context.bot, db, cfg, msg.chat_id, "copy_message",
-                                from_chat_id=msg.chat_id, message_id=msg.message_id,
-                                disable_notification=notify_prefs.sin_sonido(db, importante=False))
+            await equipo.reenviar(context.bot, db, cfg, msg.chat_id, msg.message_id,
+                                  disable_notification=notify_prefs.sin_sonido(db, importante=False))
         except TelegramError as exc:
             log.debug("via_bot copia al admin fallo: %s", exc)
     # Borrar el mensaje
@@ -3756,7 +3790,7 @@ async def _moderate_via_bot_message(context, db, cfg, msg, user) -> bool:
                     "hdl.via_bot_deleted",
                     chat=_h.escape(str(msg.chat.title or msg.chat_id)),
                     uid=user.id,
-                    name=display,
+                    name=enlaces.al_perfil(user.id, display, user.username),
                     via_bot=via_uname or "?",
                     n_buttons=bhit.payload.get("n_buttons", "?"),
                     botones=_botones_para_aviso(msg),
@@ -3867,7 +3901,7 @@ async def _antiflood_apply(
     admin_dm = cfg.admin_notify_chat_id
     if not admin_dm:
         return
-    user_link = f'<a href="tg://user?id={user_id}">{name}</a>'
+    user_link = enlaces.al_perfil(user_id, name, getattr(user, "username", None))
     kb = InlineKeyboardMarkup([[
         InlineKeyboardButton(t("hdl.btn.not_bot"), callback_data=f"flood:human:{chat_id}:{user_id}"),
         InlineKeyboardButton(t("hdl.btn.is_bot"), callback_data=f"flood:bot:{chat_id}:{user_id}"),
@@ -4393,6 +4427,71 @@ def _linea_llamante(db: DB, chat_id: int, payload: dict | None) -> str:
     return t("hdl.llamante_line", quien=enlaces.al_perfil(uid, _h.escape(nombre), usuario), uid=uid)
 
 
+def _persona_enlazada(user_id: int, first_name: str | None, username: str | None) -> str:
+    """La persona de un aviso por privado: nombre con enlace y, si lo tiene, su @."""
+    enlace = enlaces.al_perfil(user_id, _h.escape(first_name or username or str(user_id)), username)
+    return enlace + (f" (@{username})" if username else "")
+
+
+async def _perfil_si_se_oculta(context, chat_id: int, user_id: int, first_name: str | None,
+                               username: str | None, reenviado) -> str:
+    """Si su privacidad impide enlazarla, el aviso lo dice y trae cómo es su perfil (L79)."""
+    if username or not equipo.oculta_su_cuenta(reenviado, first_name):
+        return ""
+    try:
+        perfil = await asyncio.wait_for(_perfil_para_aviso(
+            context, SimpleNamespace(id=user_id, first_name=first_name), chat_id), 8.0)
+    except Exception as exc:  # noqa: BLE001 — incluye el tope; el aviso sale igual
+        log.debug("perfil para el aviso user=%s: %s", user_id, exc)
+        perfil = ""
+    return t("hdl.cuenta_oculta") + perfil
+
+
+def _boton_no_era_spam(action_id: int):
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    return InlineKeyboardMarkup([[InlineKeyboardButton(
+        t("hdl.btn.no_era_spam"), callback_data=f"nospam:{action_id}")]])
+
+
+async def on_no_era_spam_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«No era spam» del aviso de un ban: lo deshace en todos los grupos (L79).
+
+    Lo pulsa el dueño o alguien elegido por él. Quien se apuntó solo no: su palabra vale
+    en su grupo (L78), y un ban federado no se levanta a medias.
+    """
+    q = update.callback_query
+    if q is None:
+        return
+    cfg: Config = context.bot_data["cfg"]
+    db: DB = context.bot_data["db"]
+    try:
+        accion = db.get_action(int(q.data.split(":", 1)[1]))
+    except ValueError as exc:
+        await q.answer(t("hdl.callback_invalid", error=exc))
+        return
+    if not accion or not accion["user_id"]:
+        await q.answer(t("hdl.nospam_sin_fila"), show_alert=True)
+        return
+    if not await equipo.puede_decidir(context, q, accion["chat_id"]):
+        return
+    if equipo.solo_su_grupo(context, q):
+        await q.answer(t("hdl.nospam_solo_elegidos"), show_alert=True)
+        return
+    if not await equipo.reclamar(context, q):
+        return
+    por = q.from_user.id
+    res = await no_era_spam(context.bot, db, accion, por=por, shadow=cfg.shadow)
+    n = sum(1 for v in res.values() if v in ("ok", "shadow"))
+    if por == cfg.admin_user_id:      # enseñar al clasificador es del dueño (L76)
+        guardado = db.mensaje_reciente(accion["chat_id"], accion["message_id"])
+        if guardado and guardado[0] == accion["user_id"]:
+            _ensenar(db, cfg, accion["chat_id"], accion["user_id"], guardado[1], "ham")
+    log.info("no era spam: accion=%s user=%s reglas=%s desbaneado en %d/%d chats (por %s)",
+             accion["id"], accion["user_id"], accion["rule"], n, len(res), por)
+    await q.answer(t("hdl.nospam_hecho"))
+    await equipo.firmar(context, q, t("eq.r.no_era_spam", n=n, total=len(res)))
+
+
 async def _apply_action(
     context: ContextTypes.DEFAULT_TYPE,
     db: DB,
@@ -4451,19 +4550,15 @@ async def _apply_action(
                     # Copia y aviso por separado, como en el modo real (L55).
                     if message_id:
                         try:
-                            await equipo.enviar(
-                                context.bot, db, cfg, chat_id, "copy_message",
-                                from_chat_id=chat_id, message_id=message_id,
+                            await equipo.reenviar(
+                                context.bot, db, cfg, chat_id, message_id,
                                 disable_notification=notify_prefs.sin_sonido(db, importante=False),
                             )
                         except TelegramError as exc:
                             log.warning("shadow: copia del mensaje al aviso fallo chat=%s msg=%s: %s",
                                         chat_id, message_id, exc)
                     try:
-                        display = (first_name or username or str(user_id))
-                        name_link = f'<a href="tg://user?id={user_id}">{_h.escape(display)}</a>'
-                        if username:
-                            name_link += f" (@{username})"
+                        name_link = _persona_enlazada(user_id, first_name, username)
                         habria = {
                             "ban": t("hdl.would.ban") if _se_federa(cfg, decision) else t("hdl.would.ban_aqui"),
                             "kick": t("hdl.would.kick"),
@@ -4544,25 +4639,27 @@ async def _apply_action(
                 if message_id and decision.action in ("ban", "kick", "mute", "delete"):
                     action_label = "ban" if decision.action in ("ban", "kick") else "delete"
                     db.mark_admin_report_action(chat_id, message_id, action_label)
+                    reenviado = None
                     if cfg.admin_notify_chat_id:
                         # La copia y el aviso, cada uno por su lado: con los dos en el
                         # mismo `try`, una copia fallida se llevaba el aviso entero.
                         try:
-                            await equipo.enviar(
-                                context.bot, db, cfg, chat_id, "copy_message",
-                                from_chat_id=chat_id,
-                                message_id=message_id,
+                            reenviado = await equipo.reenviar(
+                                context.bot, db, cfg, chat_id, message_id,
                                 disable_notification=notify_prefs.sin_sonido(db, importante=False),
                             )
                         except TelegramError as exc:
                             log.warning("copia del mensaje al aviso fallo chat=%s msg=%s: %s",
                                         chat_id, message_id, exc)
+                    # Ya está auditado y en el privado: fuera del grupo cuanto antes. El
+                    # aviso puede tardar unos segundos si tiene que leer el perfil.
+                    try:
+                        await context.bot.delete_message(chat_id=chat_id, message_id=message_id)
+                    except TelegramError as exc:
+                        log.warning("delete_message fallo: %s", exc)
+                    if cfg.admin_notify_chat_id:
                         try:
-                            # Perfil clicable (es DM privado al admin, sin riesgo de visibilidad)
-                            display = (first_name or username or str(user_id))
-                            name_link = f'<a href="tg://user?id={user_id}">{_h.escape(display)}</a>'
-                            if username:
-                                name_link += f" (@{username})"
+                            name_link = _persona_enlazada(user_id, first_name, username)
                             accion = {
                                 "ban": t("hdl.act.ban") if _se_federa(cfg, decision) else t("hdl.act.ban_aqui"),
                                 "kick": t("hdl.act.kick"),
@@ -4586,6 +4683,8 @@ async def _apply_action(
                                     chat=_chat_del_aviso(db, chat_id, chat_title),
                                     user_link=name_link,
                                     uid=user_id,
+                                    perfil=await _perfil_si_se_oculta(
+                                        context, chat_id, user_id, first_name, username, reenviado),
                                     action=accion,
                                     reason_line=motivo_line,
                                     rule=decision.rule,
@@ -4593,15 +4692,13 @@ async def _apply_action(
                                 ),
                                 parse_mode="HTML",
                                 disable_web_page_preview=True,
+                                reply_markup=(_boton_no_era_spam(action_id)
+                                              if decision.action == "ban" else None),
                                 disable_notification=notify_prefs.sin_sonido(db, importante=False),
                             )
                         except TelegramError as exc:
                             log.warning("aviso de acción al admin fallo chat=%s msg=%s: %s",
                                         chat_id, message_id, exc)
-                    try:
-                        await context.bot.delete_message(chat_id=chat_id, message_id=message_id)
-                    except TelegramError as exc:
-                        log.warning("delete_message fallo: %s", exc)
 
                 # Cleanup retrospectivo solo para ban/kick (no para mute/delete simples)
                 if decision.action in ("ban", "kick"):

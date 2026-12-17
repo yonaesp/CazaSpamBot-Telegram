@@ -39,12 +39,16 @@ class _Telegram:
         self.copiados: list[int] = []
         self.enviados: list[dict] = []
         self.baneados: list[tuple[int, int]] = []
+        self.origen = None            # de quién dice Telegram que es lo reenviado
 
     async def get_chat_member(self, chat_id, user_id):
         return NS(status="member")
 
     async def ban_chat_member(self, chat_id, user_id, **kw):
         self.baneados.append((chat_id, user_id))
+        return True
+
+    async def unban_chat_member(self, chat_id, user_id, **kw):
         return True
 
     async def delete_messages(self, chat_id, message_ids):
@@ -56,6 +60,12 @@ class _Telegram:
             raise BadRequest("Message to delete not found")
         self.vivos[chat_id].discard(message_id)
         return True
+
+    async def forward_message(self, chat_id, from_chat_id, message_id, **kw):
+        if message_id not in self.vivos.get(from_chat_id, set()):
+            raise BadRequest("Message to forward not found")
+        self.copiados.append(message_id)
+        return NS(message_id=1, forward_origin=self.origen)
 
     async def copy_message(self, chat_id, from_chat_id, message_id, **kw):
         if message_id not in self.vivos.get(from_chat_id, set()):
