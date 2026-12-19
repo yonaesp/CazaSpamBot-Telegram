@@ -5,6 +5,11 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
+## Sin publicar · 2026-12-19 · Los mensajes citados en los avisos se ven plegados
+
+- Los avisos que citan un mensaje lo enseñan en una cita plegable: se ven las primeras líneas y el resto al tocarla.
+  Antes iba en un bloque de código que ocupaba toda su altura.
+
 ## v1.10.0 · 2026-12-19 · La foto mandada nada más entrar y un botón para deshacer un ban
 
 - Quien entra y manda una foto a los pocos segundos ya no acaba baneado si el bot ha mirado la foto, no dice nada malo y

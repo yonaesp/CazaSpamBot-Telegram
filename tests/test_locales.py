@@ -70,7 +70,7 @@ def test_html_balanceado(code):
     data = _cargar(code)
     fallos = []
     for clave, texto in data.items():
-        for tag in ("b", "i", "u", "s", "code", "pre", "a"):
+        for tag in ("b", "i", "u", "s", "code", "pre", "a", "blockquote"):
             abre = len(re.findall(rf"<{tag}(?:\s[^>]*)?>", texto))
             cierra = len(re.findall(rf"</{tag}>", texto))
             if abre != cierra:
@@ -98,3 +98,34 @@ def test_cobertura_idiomas_comunidad_informativa(capsys):
         with capsys.disabled():
             print(f"  [i18n] {code}.json: {cubiertas}/{len(base)} claves "
                   f"({cubiertas * 100 // max(len(base), 1)}%)")
+
+
+# El texto de otra persona que cita un aviso va en una cita plegable: Telegram enseña unas
+# tres líneas y el resto al tocarla. En un bloque de código ocupaba toda su altura (admin,
+# 20-dic-2026: «que no ocupe mucha altura»). Clave → el hueco que lleva ese texto.
+CITAS = {
+    "hdl.trust_notice_dm": "text", "hdl.review_dm": "text", "hdl.ocr_review_dm": "texto",
+    "hdl.tn_corregido": "antes", "tb.manual_delete": "content", "tb.manual_delete_item": "content",
+    "alert.body": "preview", "robada.aviso_dm_imagen": "bio", "auto.prop_dm": "texto",
+    "sample.ack_group": "text", "scanuser.first_msg": "text",
+}
+
+
+@pytest.mark.parametrize("code", _CODIGOS)
+def test_lo_que_cita_un_mensaje_va_plegado(code):
+    data = _cargar(code)
+    for clave, hueco in CITAS.items():
+        if clave in data:          # un idioma a medias cae al español
+            assert f"<blockquote expandable>{{{hueco}}}</blockquote>" in data[clave], clave
+
+
+@pytest.mark.parametrize("code", _CODIGOS)
+def test_ninguna_cita_dentro_de_otra(code):
+    """Telegram rechaza el mensaje entero si una cita va dentro de otra."""
+    data = _cargar(code)
+    for clave, texto in data.items():
+        etiquetas = re.findall(r"<(/?)blockquote(?:\s[^>]*)?>", texto)
+        assert etiquetas == ["", "/"] * (len(etiquetas) // 2), clave
+    # El ejemplo del panel de cuentas robadas se pinta dentro de una cita.
+    assert "<blockquote" not in data.get("robada.aviso_grupo", "")
+
