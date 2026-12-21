@@ -5,6 +5,13 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
+## Sin publicar · 2026-12-21 · Los avisos dicen qué mensaje era
+
+- Las reglas de los primeros mensajes miran los tres primeros, pero su texto decía siempre «primer mensaje». Ahora dicen
+  cuál era: «segundo mensaje es sticker», «Su tercer mensaje fue un reenvío…». La prisa dice «Escribió a los N s de
+  entrar», que vale para cualquiera de ellos.
+- Un adjunto suelto de un perfil normal sigue sin castigo y con aviso, ahora con el número real del mensaje.
+
 ## Sin publicar · 2026-12-19 · Los mensajes citados en los avisos se ven plegados
 
 - Los avisos que citan un mensaje lo enseñan en una cita plegable: se ven las primeras líneas y el resto al tocarla.

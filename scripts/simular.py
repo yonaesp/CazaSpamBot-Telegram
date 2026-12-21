@@ -347,6 +347,17 @@ async def escenas(s: Sim) -> None:
                    [(45, sticker)], None)
     await s.escena("El mismo sticker a los 6 segundos de entrar (prisa + adjunto)", c1, _nuevo(33, "Joka", "huibb"),
                    [(0.1, sticker)], "ban")
+    # El sticker como SEGUNDO mensaje, tras una pregunta normal (L80): se avisa (admin,
+    # 21-dic), y el aviso dice cuál era, no «primer mensaje».
+    antes = len(LLAMADAS)
+    await s.escena("Persona normal: pregunta y a los 10 s un sticker", c2, _nuevo(39, "Agustín", "agusb"), [
+        (60 * 24 * 5 + 443, "buenas, windows 10 pro ya no tiene nada de soporte extendido verdad? "
+                            "recomiendan la ltsc iot asi la pruebo?"),
+        (10 / 60, sticker)], None)
+    aviso = " ".join(str(d.get("text") or "") for ep, d in LLAMADAS[antes:]
+                     if ep == "sendMessage" and d.get("chat_id") == ADMIN)
+    _comprueba(s, "el aviso del sticker dice «segundo mensaje» y no «primer mensaje»",
+               "segundo mensaje" in aviso and "primer mensaje" not in aviso)
 
     # El texto que va fuera de `text` y `caption` (L71): mismos detectores, mismos umbrales.
     await s.escena("Anuncio escrito como encuesta", c1, _nuevo(34, "Sonia Vera"), [

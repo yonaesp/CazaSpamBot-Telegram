@@ -24,10 +24,11 @@ from __future__ import annotations
 from telegram import Message
 
 from ..i18n import t
+from ..orden import cual_mensaje
 from . import Hit
 
 
-def check(msg: Message, is_first_msg: bool, is_moderated_chat=None) -> Hit:
+def check(msg: Message, is_first_msg: bool, is_moderated_chat=None, n_mensaje: int = 1) -> Hit:
     er = getattr(msg, "external_reply", None)
     if er is None:
         return Hit.none()
@@ -51,6 +52,8 @@ def check(msg: Message, is_first_msg: bool, is_moderated_chat=None) -> Hit:
         rule="external_quote_channel",
         score=score,
         reason=(t("reason.external_quote", title=title, username=username)
-                + (" " + t("reason.external_quote_first_msg") if is_first_msg else "")),
-        payload={"channel": username, "first_msg": is_first_msg},
+                + (" " + t("reason.external_quote_first_msg", cual=cual_mensaje(n_mensaje))
+                   if is_first_msg else "")),
+        payload={"channel": username, "first_msg": is_first_msg,
+                 **({"n_mensaje": n_mensaje} if is_first_msg else {})},
     )

@@ -25,6 +25,7 @@ import re
 from telegram import Message
 
 from ..i18n import t
+from ..orden import cual_mensaje
 from ..wordlists import load_and_compile
 from . import Hit
 
@@ -343,7 +344,7 @@ def _cita(m) -> str:
     return trozo[:40] + ("…" if len(trozo) > 40 else "")
 
 
-def check(msg: Message, is_first_msg: bool = False) -> Hit:
+def check(msg: Message, is_first_msg: bool = False, n_mensaje: int = 1) -> Hit:
     text = (getattr(msg, "text", None) or getattr(msg, "caption", None) or "").strip()
     if len(text) < 25:
         return Hit.none()
@@ -425,7 +426,7 @@ def check(msg: Message, is_first_msg: bool = False) -> Hit:
         # Primer mensaje: esta estafa entra y suelta el testimonio de golpe.
         if is_first_msg:
             score += 10
-            reasons.append(t("reason.invscam_firstmsg"))
+            reasons.append(t("reason.invscam_firstmsg", cual=cual_mensaje(n_mensaje)))
 
     # GUARDA ANTI-FP: una sola señal jamás basta. Sin el ancla numérica hacen
     # falta DOS señales propias de la estafa; con el ancla, una. Así "invertí

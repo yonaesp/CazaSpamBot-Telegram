@@ -85,6 +85,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L77](#l77) · «Error interno: Conflict» por una lectura suelta que se pisó: no era otra copia
 - [L78](#l78) · «Cada uno lo configure como quiera»: admins que se apuntan solos y avisos de error que se explican
 - [L79](#l79) · La portada de una noticia a los 9 segundos: la prisa no es contenido
+- [L80](#l80) · «Dice primer mensaje pero era su segundo»: las reglas de los tres primeros no sabían cuál era
 
 ---
 
@@ -2240,3 +2241,43 @@ casino con la misma prisa y la que no da tiempo a leer) y nueve errores metidos 
 
 **La regla.** «No ha saltado nada» no es «lo he mirado y está limpio»: quien perdona por contenido tiene que saber que se
 leyó. Y una excepción que se dejó por un caso se vuelve a medir cuando cambia lo que caza ese caso.
+
+<a id="l80"></a>
+## L80 · «Dice primer mensaje pero era su segundo»: las reglas de los tres primeros no sabían cuál era
+
+**El caso (21-dic-2026, Windows 10).** «Agustín» entró el 16-dic. El 21, a las 17:47, preguntó si Windows 10 Pro tenía
+aún soporte y si convenía la LTSC IoT. A los 10 s mandó un sticker de Pepe con un café. `first_msg_media` saltó con 90 y el
+perdón de L64 (perfil normal, solo un adjunto) lo dejó en «Algo que he dejado pasar»: «primer mensaje es sticker … un
+adjunto en su primer mensaje». El admin: «dice primer mensaje pero era su segundo mensaje y es un sticker común».
+
+**La causa.** «Primeros mensajes» son los `FIRST_MSG_WINDOW` (3) primeros (`is_first = msg_count <= 3`), y todas las
+reglas que los miran decían «primer mensaje» en los tres. Los detectores recibían un `bool`, sin saber cuál era.
+
+**Medido** (todo `moderation_log`). Reglas que dicen «primer mensaje» y actuaron sobre uno que no lo era: `jfm_fast` 22
+de 45, `first_msg_media` 15 de 28, `external_mention_or_link` 12 de 128, `commercial_ad` 2 de 17, `forward_first_msg`
+2 de 11, `jfm_too_fast` 1 de 5, `investment_scam` 1 de 2. De los 7 avisos de «solo un adjunto» que ha habido, los 7 eran
+gente normal, y en los 6 contestados se pulsó «Nada»; 5 llegaron tras una pregunta normal sobre Windows. Tras un texto así,
+la regla del adjunto ha saltado 10 veces y ninguna era spam confirmado: se le preguntó al admin si dejar de avisar y
+eligió **seguir avisando, con el número real**. Uno de esos 10, JOSE GIL (19-oct), seguía baneado en los 4 grupos solo
+por no tener @ ni foto (que desde L67 no cuenta): desbaneado con `federation.no_era_spam`, con su OK.
+
+**El arreglo.** `orden.cual_mensaje(n)` da «primer mensaje», «segundo mensaje», «tercer mensaje» o «mensaje n.º N» (sin
+número, «primer mensaje»: `/scan`, bots y canales se juzgan «como si fuera el primero»). Cada detector que lo escribe
+recibe `n_mensaje=msg_count` y lo deja en el payload: el adjunto, el reenvío, el anuncio, el timo de inversión, solo
+emojis, Premium con enlace, la historia (ya recibía `msg_count`), el alfabeto, la cita de un canal y la mención externa
+(estos cuatro saltan también después, más flojos: el número va en el payload solo si era uno de los primeros, y su
+explicación base ya no dice «primer mensaje»). La lectura de imágenes lo pasa hasta sus detectores, también en el
+reintento. `rule_explain` usa `rule.<regla>.n` (o `.normal.n`) cuando el payload trae el número. La prisa dice «Escribió a
+los N s de entrar», que vale para cualquiera desde L69, y las dudas del OCR dicen «de alguien sin historial».
+
+**Lo que no se tocó.** Las frases públicas al banear (quips) que dicen «primer mensaje»: son de tono y no explican nada.
+Los avisos viejos de `moderation_log` no tienen el número y siguen con la frase de siempre.
+
+**Lo que se probó.** `tests/test_orden_mensaje_l80.py`: el caso de Agustín del detector al aviso, el ordinal en los dos
+idiomas, los demás detectores, un meta-test sobre los JSON (ningún motivo ni explicación dice «primer mensaje» salvo
+`jfm_cron` y las bases con variante `.n`) y otro con `ast` (toda llamada de `on_message` y del OCR a un detector que
+escribe el ordinal pasa el número). Escena en el simulador: pregunta y a los 10 s un sticker, sin castigo y con
+«segundo mensaje» en el aviso. Siete errores metidos a propósito, todos cazados.
+
+**La regla.** Un texto que afirma un dato («su primer mensaje», «a los 21 s») tiene que salir del dato del mensaje que se
+juzga, no del nombre de la regla.

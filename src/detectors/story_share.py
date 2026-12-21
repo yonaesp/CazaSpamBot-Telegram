@@ -24,6 +24,7 @@ años en el grupo, y ese es el falso positivo conocido con usuarios anteriores a
 from __future__ import annotations
 
 from ..i18n import t
+from ..orden import cual_mensaje
 from ..wordlists import load_and_compile
 from . import Hit
 
@@ -119,7 +120,7 @@ def check(
     if bot_saw_join:
         if is_first_msg:
             score += 30
-            motivos.append(t("reason.story_first", source=nombre))
+            motivos.append(t("reason.story_first", source=nombre, cual=cual_mensaje(msg_count)))
         elif seconds_since_join is not None and seconds_since_join <= VENTANA_RECIENTE_S:
             score += 20
             motivos.append(t("reason.story_recent", source=nombre))

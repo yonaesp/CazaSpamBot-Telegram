@@ -25,6 +25,7 @@ import unicodedata
 from telegram import Message
 
 from ..i18n import t
+from ..orden import cual_mensaje
 from ..wordlists import load_and_compile
 from . import Hit
 
@@ -285,7 +286,7 @@ def _urgency_re() -> re.Pattern:
     return load_and_compile("commercial_urgency.txt", _DEFAULT_URGENCY)
 
 
-def check(msg: Message, is_first_msg: bool = False) -> Hit:
+def check(msg: Message, is_first_msg: bool = False, n_mensaje: int = 1) -> Hit:
     text = (msg.text or msg.caption or "").strip()
     # NFC: unifica acentos (combining vs precompuesto) para que los regex con
     # tildes (extracci[oó]n, an[oó]nimos) casen sea cual sea la forma unicode.
@@ -386,7 +387,7 @@ def check(msg: Message, is_first_msg: bool = False) -> Hit:
 
     if is_first_msg and score > 0:
         score += 15
-        reasons.append(t("reason.ad_first_msg"))
+        reasons.append(t("reason.ad_first_msg", cual=cual_mensaje(n_mensaje)))
 
     # Umbral mínimo: una sola señal NO basta. Se requieren al menos 2-3 combinadas.
     if score < 60:

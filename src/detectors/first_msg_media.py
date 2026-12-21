@@ -13,6 +13,7 @@ from __future__ import annotations
 from telegram import Message
 
 from ..i18n import t
+from ..orden import cual_mensaje
 from . import Hit
 
 
@@ -21,9 +22,12 @@ def check(
     is_first_msg: bool,
     is_suspicious: bool,
     suspicious_reasons: list[str] | None = None,
+    n_mensaje: int = 1,
 ) -> Hit:
     """Si primer msg con media + cuenta sospechosa → ban.
     Si solo primer msg con media (sin sospecha) → score medio para combinar con otros.
+
+    `n_mensaje`: cuál de sus primeros mensajes es (el texto lo dice; L80).
     """
     if not is_first_msg:
         return Hit.none()
@@ -47,7 +51,7 @@ def check(
     short_caption = len(caption) < 20
 
     score = 70  # base
-    reasons = [t("reason.fmm_first_media", media_type=media_type)]
+    reasons = [t("reason.fmm_first_media", media_type=media_type, cual=cual_mensaje(n_mensaje))]
     if short_caption:
         score += 20
         reasons.append(t("reason.fmm_short_caption"))
@@ -64,6 +68,7 @@ def check(
         reason=" + ".join(reasons),
         payload={
             "media_type": media_type,
+            "n_mensaje": n_mensaje,
             "caption_len": len(caption),
             "is_suspicious": is_suspicious,
             "suspicious_reasons": suspicious_reasons or [],

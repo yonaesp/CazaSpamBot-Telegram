@@ -17,7 +17,7 @@ import datetime as dt
 from pathlib import Path
 from types import SimpleNamespace as NS
 
-from src import handlers, i18n, user_signals, verification
+from src import handlers, i18n, orden, user_signals, verification
 from src.detectors import first_msg_media as media_det
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -50,7 +50,7 @@ def test_el_meme_del_usb_no_se_banea(monkeypatch):
     monkeypatch.setattr(handlers, "_hits_de_la_imagen", _ocr_limpio)
     motivo = asyncio.run(handlers._perdon_por_contenido_limpio(
         None, None, NS(), msg, msg, NS(id=1), [hit]))
-    assert motivo == i18n.t("reason.solo_adjunto")
+    assert motivo == i18n.t("reason.solo_adjunto", cual=orden.cual_mensaje(1))
 
 
 def test_la_verificacion_sigue_viendolo_como_antes():

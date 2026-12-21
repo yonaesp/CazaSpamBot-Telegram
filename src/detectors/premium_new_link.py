@@ -10,6 +10,7 @@ from __future__ import annotations
 from telegram import Message, MessageEntity
 
 from ..i18n import t
+from ..orden import cual_mensaje
 from . import Hit
 
 
@@ -32,6 +33,7 @@ def check(
     user_is_premium: bool,
     user_signals_age_days: int | None,
     user_signals_photo_count: int,
+    n_mensaje: int = 1,
 ) -> Hit:
     """Devuelve hit si: premium + nueva (sin foto o foto<30d) + link en primer msg."""
     if not is_first_msg:
@@ -49,7 +51,7 @@ def check(
     return Hit(
         rule="premium_new_link",
         score=80,
-        reason=t("reason.premium_new_link"),
+        reason=t("reason.premium_new_link", cual=cual_mensaje(n_mensaje)),
         payload={
             "is_premium": True,
             "photo_count": user_signals_photo_count,

@@ -19,7 +19,7 @@ from types import SimpleNamespace as NS
 import pytest
 from telegram.error import BadRequest
 
-from src import admin, equipo, federation, handlers, i18n, ocr, rule_explain
+from src import admin, equipo, federation, handlers, i18n, ocr, orden, rule_explain
 from src.detectors import Hit
 from tests.test_aviso_accion import ADMIN_DM, CHAT, _Telegram
 from tests.test_aviso_accion import _ctx as _ctx_accion
@@ -111,7 +111,7 @@ def test_si_no_se_ha_mirado_o_dice_algo_sigue_el_ban(perdon, caso):
 
 def test_si_no_se_ha_mirado_el_adjunto_sin_prisa_sigue_perdonado(perdon):
     """La puerta de L64 no cambia: sin prisa no pide haber leído la imagen."""
-    assert perdon([FOTO], activo=False) == i18n.t("reason.solo_adjunto")
+    assert perdon([FOTO], activo=False) == i18n.t("reason.solo_adjunto", cual=orden.cual_mensaje(1))
 
 
 @pytest.mark.parametrize("campo", ["sticker", "video", "animation", "video_note"])

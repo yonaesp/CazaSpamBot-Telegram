@@ -13,6 +13,7 @@ import unicodedata
 from collections.abc import Iterable
 
 from ..i18n import t
+from ..orden import cual_mensaje
 from . import Hit
 
 # Rangos Unicode (start, end, script_name). Solo los relevantes para detección.
@@ -105,6 +106,7 @@ def check(
     threshold: float,
     score_when_first: int = 100,
     score_when_late: int = 30,
+    n_mensaje: int = 1,
 ) -> Hit:
     if not text:
         return Hit.none()
@@ -119,7 +121,9 @@ def check(
             "reason.non_allowed_script",
             script=dominant,
             ratio=f"{ratio:.0%}",
-            where=t("reason.script_where_first" if is_first_msgs else "reason.script_where_late"),
+            where=cual_mensaje(n_mensaje) if is_first_msgs else t("reason.script_where_late"),
         ),
-        payload={"ratio": ratio, "dominant_script": dominant, "first_msg": is_first_msgs},
+        payload={"ratio": ratio, "dominant_script": dominant, "first_msg": is_first_msgs,
+                 # Solo en los primeros: la explicación dice cuál era (L80).
+                 **({"n_mensaje": n_mensaje} if is_first_msgs else {})},
     )

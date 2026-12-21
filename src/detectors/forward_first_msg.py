@@ -17,6 +17,7 @@ from __future__ import annotations
 from telegram import Message
 
 from ..i18n import t
+from ..orden import cual_mensaje
 from . import Hit
 
 # Ventana en segundos desde el primer_seen del user para que un forward cuente
@@ -62,6 +63,7 @@ def check(
     msg: Message,
     is_first_msg: bool,
     seconds_since_first_seen: float | None = None,
+    n_mensaje: int = 1,
 ) -> Hit:
     """Detecta forward desde canal/bot en primer mensaje o primeros 3 min.
 
@@ -70,6 +72,8 @@ def check(
       is_first_msg: True si el bot lo considera primer mensaje (msg_count<=window).
       seconds_since_first_seen: segundos desde que el bot vio al user por primera
         vez. None si desconocido.
+      n_mensaje: cuál de sus mensajes es, para que el texto no diga «primer
+        mensaje» de otro (L80).
     """
     in_early_window = (
         seconds_since_first_seen is not None
@@ -135,13 +139,13 @@ def check(
     # - Forward desde user/hidden_user en primer msg → KICK (score 80)
     if origin_type in ("channel", "chat"):
         score = 100
-        sev = t("reason.forward_channel")
+        sev = t("reason.forward_channel", cual=cual_mensaje(n_mensaje))
     elif origin_type == "bot":
         score = 95
-        sev = t("reason.forward_bot")
+        sev = t("reason.forward_bot", cual=cual_mensaje(n_mensaje))
     else:
         score = 80
-        sev = t("reason.forward_other", origin_type=origin_type)
+        sev = t("reason.forward_other", origin_type=origin_type, cual=cual_mensaje(n_mensaje))
 
     # Si está en la ventana temprana pero ya tiene varios mensajes, suaviza un poco
     if not is_first_msg and in_early_window:
@@ -160,6 +164,7 @@ def check(
             "origin_type": origin_type,
             "origin_name": origin_name,
             "is_first_msg": is_first_msg,
+            "n_mensaje": n_mensaje,
             "seconds_since_first_seen": seconds_since_first_seen,
         },
     )

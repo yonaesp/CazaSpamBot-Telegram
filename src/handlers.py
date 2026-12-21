@@ -32,6 +32,7 @@ from . import cuenta_robada, equipo
 from . import contenido_extra
 from . import desofuscar
 from . import destinos
+from . import orden
 from . import link_reader
 from . import llm_veto
 from . import admin_report, autoaprendizaje, enlaces, errata_mencion, gentle_warning, greetings, learning, notify_prefs, quips, rule_explain, story_reader, trust as _trust, user_signals, verification
@@ -410,11 +411,12 @@ def _imagen_mirada(msg) -> bool:
 
 
 def _juzgar_texto_de_imagen(db: DB, cfg: Config, msg, texto: str,
-                            primero: bool = True) -> list[Hit]:
+                            primero: bool = True, n_mensaje: int = 1) -> list[Hit]:
     """Los detectores de contenido sobre el texto que el OCR sacó de una imagen.
 
     `primero` = es uno de sus primeros mensajes. De quien vuelve tras meses callado
     (L74) no lo es: su imagen se juzga como se juzgaría ese texto escrito por él.
+    `n_mensaje`: cuál de ellos, para que el motivo no diga «primer mensaje» del 2.º (L80).
     """
     # El texto va en un objeto con la misma forma que un mensaje, para que los
     # detectores no tengan que saber de dónde salió.
@@ -429,9 +431,9 @@ def _juzgar_texto_de_imagen(db: DB, cfg: Config, msg, texto: str,
     with modo_ocr():
         hits = [
             _sin_tumbar(lambda: _apply_money_guard(
-                comad_det.check(leido, is_first_msg=primero), guard), "commercial_ad/ocr"),
+                comad_det.check(leido, is_first_msg=primero, n_mensaje=n_mensaje), guard), "commercial_ad/ocr"),
             _sin_tumbar(lambda: _apply_money_guard(
-                invscam_det.check(leido, is_first_msg=primero), guard), "investment_scam/ocr"),
+                invscam_det.check(leido, is_first_msg=primero, n_mensaje=n_mensaje), guard), "investment_scam/ocr"),
             _sin_tumbar(lambda: url_det.check(leido, cfg.url_blocklist, is_first_msg=primero,
                                                    fichados=destinos.fichados(db)),
                         "url_blocklist/ocr"),
@@ -447,7 +449,7 @@ def _juzgar_texto_de_imagen(db: DB, cfg: Config, msg, texto: str,
 
 async def _leer_y_juzgar(db: DB, cfg: Config, msg, user, datos: bytes,
                          tope: float | None = None,
-                         primero: bool = True) -> tuple[str, list[Hit], bool]:
+                         primero: bool = True, n_mensaje: int = 1) -> tuple[str, list[Hit], bool]:
     """Lee la imagen y pasa el texto por los detectores: `(texto, hits, agotada)`.
 
     `agotada` = Tesseract no acabó a tiempo y no hay hits: no se sabe qué pone.
@@ -456,7 +458,7 @@ async def _leer_y_juzgar(db: DB, cfg: Config, msg, user, datos: bytes,
     texto, agotada = await ocr.leer_con_estado(datos, tope=tope)
     if texto:
         log.info("OCR: user=%s imagen con texto (%d caracteres)", user.id, len(texto))
-    hits = _juzgar_texto_de_imagen(db, cfg, msg, texto, primero) if texto else []
+    hits = _juzgar_texto_de_imagen(db, cfg, msg, texto, primero, n_mensaje) if texto else []
     # Si la primera no acabó, la segunda tampoco va a acabar: no se gasta otro tope
     # con el grupo esperando, se deja para el reintento.
     puntos = sum(h.score for h in hits if h)
@@ -468,7 +470,7 @@ async def _leer_y_juzgar(db: DB, cfg: Config, msg, user, datos: bytes,
         # se pierde un hit que ya salía.
         texto2, agotada = await ocr.leer_con_estado(datos, preparar=True, tope=tope)
         if texto2:
-            hits2 = _juzgar_texto_de_imagen(db, cfg, msg, texto2, primero)
+            hits2 = _juzgar_texto_de_imagen(db, cfg, msg, texto2, primero, n_mensaje)
             log.info("OCR: user=%s imagen enderezada con texto (%d caracteres)",
                      user.id, len(texto2))
             if sum(h.score for h in hits2 if h) > puntos or not texto:
@@ -478,7 +480,7 @@ async def _leer_y_juzgar(db: DB, cfg: Config, msg, user, datos: bytes,
 
 async def _reintentar_imagen_aparte(context, db: DB, cfg: Config, msg, user,
                                     datos: bytes, primero: bool = True,
-                                    vuelta: dict | None = None) -> None:
+                                    vuelta: dict | None = None, n_mensaje: int = 1) -> None:
     """La imagen que no dio tiempo a leer, otra vez y sin prisa (L73).
 
     Caso real (8-dic-2026, Windows 10): con la máquina saturada Tesseract agotó sus
@@ -495,7 +497,8 @@ async def _reintentar_imagen_aparte(context, db: DB, cfg: Config, msg, user,
     try:
         async with cerrojo:          # de una en una: la máquina ya va cargada
             texto, hits, agotada = await _leer_y_juzgar(
-                db, cfg, msg, user, datos, tope=ocr.TIMEOUT_REINTENTO_S, primero=primero)
+                db, cfg, msg, user, datos, tope=ocr.TIMEOUT_REINTENTO_S, primero=primero,
+                n_mensaje=n_mensaje)
     except Exception as exc:  # noqa: BLE001 — una tarea de fondo no puede tumbar nada
         log.warning("OCR: fallo en el reintento user=%s: %s", user.id, exc, exc_info=True)
         return
@@ -613,7 +616,8 @@ async def _hits_de_la_imagen(context, db: DB, cfg: Config, msg, user,
                              avisar: bool = True,
                              diferido: list | None = None,
                              primero: bool = True,
-                             vuelta: dict | None = None) -> list[Hit]:
+                             vuelta: dict | None = None,
+                             n_mensaje: int = 1) -> list[Hit]:
     """Pasa el texto que el OCR saca de la imagen por los detectores de contenido.
 
     Devuelve los hits tal cual, sin inventar ninguna regla propia: si el cartel
@@ -651,7 +655,8 @@ async def _hits_de_la_imagen(context, db: DB, cfg: Config, msg, user,
     except Exception as exc:  # noqa: BLE001 — incluye el TimeoutError del tope
         log.debug("OCR: no se pudo descargar la imagen: %s", exc)
         return []
-    texto, hits, agotada = await _leer_y_juzgar(db, cfg, msg, user, datos, primero=primero)
+    texto, hits, agotada = await _leer_y_juzgar(db, cfg, msg, user, datos, primero=primero,
+                                                n_mensaje=n_mensaje)
     if agotada:
         # No se sabe qué pone (L73). No se recuerda como leída, ni se avisa de «imagen
         # sin letras»: se reintenta aparte, y ese reintento decide o avisa.
@@ -661,7 +666,8 @@ async def _hits_de_la_imagen(context, db: DB, cfg: Config, msg, user,
         # lanza un segundo reintento. El reintento escribe encima lo que lea.
         _recordar_lectura(clave, [], mirada=False)
         context.application.create_task(
-            _reintentar_imagen_aparte(context, db, cfg, msg, user, datos, primero, vuelta),
+            _reintentar_imagen_aparte(context, db, cfg, msg, user, datos, primero, vuelta,
+                                      n_mensaje=n_mensaje),
             update=None)
         return []
     _recordar_lectura(clave, hits if texto else [])
@@ -907,7 +913,8 @@ async def _perdon_por_contenido_limpio(
     if con_prisa:
         return t("reason.foto_con_prisa") if _imagen_mirada(msg) else ""
     if solo_adjunto:
-        return t("reason.solo_adjunto")
+        return t("reason.solo_adjunto",
+                 cual=orden.cual_mensaje((real[0].payload or {}).get("n_mensaje")))
     return t("reason.solo_forma", reglas=", ".join(h.rule for h in real))
 
 
@@ -2289,7 +2296,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
     # 1) Unicode script (sobre texto normalizado)
     hits.append(_sin_tumbar(lambda: script_det.check(
-        normalized_text or text, is_first_msgs=is_first,
+        normalized_text or text, is_first_msgs=is_first, n_mensaje=msg_count,
         allowed_scripts=_chat_allowed_scripts(db, chat_id, cfg),
         threshold=cfg.non_latin_ratio_threshold,
     ), "script"))
@@ -2306,7 +2313,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         except Exception as exc:  # noqa: BLE001 — una ayuda nunca tumba la moderación
             log.warning("errata: fallo buscando en chat=%s: %s", chat_id, exc, exc_info=True)
     hits.append(_sin_tumbar(lambda: ext_det.check(
-        msg, chat_id=chat_id, is_first_msg=is_first,
+        msg, chat_id=chat_id, is_first_msg=is_first, n_mensaje=msg_count,
         detect_user_mentions=cfg.detect_external_mentions,
         detect_tg_links=cfg.detect_external_tg_links,
         is_user_in_chat=db.known_user_in_chat,
@@ -2324,7 +2331,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         sig, _ = await _senales()
         if sig is not None:
             hits.append(_sin_tumbar(lambda: premium_det.check(
-                msg, is_first_msg=is_first, user_is_premium=True,
+                msg, is_first_msg=is_first, user_is_premium=True, n_mensaje=msg_count,
                 user_signals_age_days=sig.account_age_days,
                 user_signals_photo_count=sig.photo_count,
             ), "premium_new_link"))
@@ -2347,7 +2354,8 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     ), "contact"))
     # 3d-ter2) Promoción de canal externo mediante cita a otro chat (external_reply):
     # el reclamo va en la cita y el texto visible es un CTA mínimo ("Please Join").
-    hits.append(_sin_tumbar(lambda: extreply_det.check(msg, is_first_msg=is_first, is_moderated_chat=lambda c: _se_modera(db, cfg, c)), "extreply"))
+    hits.append(_sin_tumbar(lambda: extreply_det.check(msg, is_first_msg=is_first, n_mensaje=msg_count,
+                                                   is_moderated_chat=lambda c: _se_modera(db, cfg, c)), "extreply"))
     # 3d-quat) Detectores de dinero/trabajo (anuncio comercial + testimonio de
     # estafa de inversión). Su agresividad la modula el ajuste money_guard del chat:
     # 'normal' (defecto), 'soft' (solo casos muy claros) u 'off'. Es lo que pediste
@@ -2381,15 +2389,15 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         log.info("texto disfrazado (%s) user=%s chat=%s → se evalúa el texto limpio",
                  "+".join(_trucos), user.id, chat_id)
     _money_guard = (_chat_money_guard(db, chat_id))
-    hits.append(_sin_tumbar(lambda: _apply_money_guard(comad_det.check(msg_txt, is_first_msg=is_first), _money_guard), "comad"))
+    hits.append(_sin_tumbar(lambda: _apply_money_guard(comad_det.check(msg_txt, is_first_msg=is_first, n_mensaje=msg_count), _money_guard), "comad"))
     # Testimonio "di X, me devolvieron Y mayor" con elogio y llamada a contactar.
     # Sin este detector se colaba cuando no ponían @usuario final (lo único que lo
     # cazaba era external_mention).
-    hits.append(_sin_tumbar(lambda: _apply_money_guard(invscam_det.check(msg_txt, is_first_msg=is_first), _money_guard), "invscam"))
+    hits.append(_sin_tumbar(lambda: _apply_money_guard(invscam_det.check(msg_txt, is_first_msg=is_first, n_mensaje=msg_count), _money_guard), "invscam"))
     # 3d-quint) Primer mensaje dominado por emojis sin texto real (captación
     # de atención típica de spam, ej. "🍭🍄🌟").
     # Sobre lo que escribió la persona: en una encuesta, las opciones «👍 / 👎» son normales.
-    hits.append(_sin_tumbar(lambda: emoji_only_det.check(msg_escrito, is_first_msg=is_first), "emoji_only"))
+    hits.append(_sin_tumbar(lambda: emoji_only_det.check(msg_escrito, is_first_msg=is_first, n_mensaje=msg_count), "emoji_only"))
     # 3d-cinq) El MISMO texto, a la vez, en varios de nuestros grupos. Aprovecha la
     # federación: quien modera un solo grupo no puede ver esto. No mira el
     # contenido, así que caza campañas cuyo vocabulario las listas todavía no
@@ -2427,7 +2435,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         now_evt = msg.date.timestamp() if msg.date else time.time()
         secs_since_first = max(0.0, now_evt - float(seen_row_fwd["first_seen_ts"]))
     hits.append(_sin_tumbar(lambda: fwd_det.check(
-        msg, is_first_msg=is_first, seconds_since_first_seen=secs_since_first,
+        msg, is_first_msg=is_first, seconds_since_first_seen=secs_since_first, n_mensaje=msg_count,
     ), "fwd"))
     # 3d bis) HISTORIA compartida recién entrado. Va aquí, y NO dentro del bloque de
     # `is_first`, porque también cubre al que ya habló una vez. Solo Bot API: es la
@@ -2603,7 +2611,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         try:
             hits += await _hits_de_la_imagen(context, db, cfg, msg, user,
                                              diferido=_aviso_imagen, primero=is_first,
-                                             vuelta=_vuelta)
+                                             vuelta=_vuelta, n_mensaje=msg_count)
         except Exception as exc:  # noqa: BLE001 — una mejora opcional nunca tumba nada
             log.warning("OCR: fallo leyendo la imagen: %s", exc, exc_info=True)
 
@@ -2634,7 +2642,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                     sig_local, user.username, user.first_name, user.last_name,
                 )
             hits.append(_sin_tumbar(lambda: media_det.check(
-                msg, is_first_msg=True, is_suspicious=suspicious,
+                msg, is_first_msg=True, is_suspicious=suspicious, n_mensaje=msg_count,
                 # el detector solo los muestra: se le pasan ya traducidos
                 suspicious_reasons=verification.render_reason_list(susp_reasons),
             ), "media"))

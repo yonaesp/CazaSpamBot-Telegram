@@ -17,7 +17,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from src import handlers, i18n
+from src import handlers, i18n, orden
 from src.detectors import Hit
 from src.detectors import first_msg_media as media_det
 
@@ -54,7 +54,7 @@ def test_el_sticker_de_javier_no_se_castiga(monkeypatch):
     hit = media_det.check(msg, is_first_msg=True, is_suspicious=False, suspicious_reasons=[])
     assert hit.rule == "first_msg_media" and hit.score == 90      # por encima de KICK_SCORE (70)
     motivo = _perdon([hit], msg, monkeypatch)
-    assert motivo == i18n.t("reason.solo_adjunto")
+    assert motivo == i18n.t("reason.solo_adjunto", cual=orden.cual_mensaje(1))
 
 
 @pytest.mark.parametrize("campo", ["photo", "video", "animation", "document", "video_note"])

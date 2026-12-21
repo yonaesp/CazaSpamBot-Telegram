@@ -201,6 +201,7 @@ def check(
     resolve_username,
     own_chat_username: str | None = None,
     erratas: list[tuple[str, str]] | None = None,
+    n_mensaje: int = 1,
 ) -> Hit:
     """`erratas`: menciones que el llamador ya ha dado por dedo torpe (ver
     `erratas_de_mencion`); no cuentan como externas."""
@@ -239,6 +240,8 @@ def check(
 
     if score == 0:
         return Hit.none()
+    if is_first_msg:
+        payload["n_mensaje"] = n_mensaje   # la explicación dice cuál era (L80)
     return Hit(
         rule="external_mention_or_link",
         score=score,

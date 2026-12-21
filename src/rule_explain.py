@@ -6,6 +6,7 @@ El TEXTO vive en los paquetes de idioma (`src/locales/*.json`) bajo la clave
 """
 from __future__ import annotations
 
+from . import orden
 from .i18n import t
 
 # Inventario canónico de reglas con explicación. Se mantiene aquí (y no derivado de
@@ -112,6 +113,16 @@ def _variante(rule: str, datos) -> str:
     """
     if not isinstance(datos, dict):
         return ""
+    n = datos.get("n_mensaje")
+    if isinstance(n, int) and not isinstance(n, bool):
+        # Las reglas de los primeros mensajes miran los 3 primeros y decían «su primer
+        # mensaje» en los tres: el 21-dic-2026 llamó así a un sticker que era el
+        # segundo (L80). Con el número en el payload, la variante `.n` dice cuál era.
+        base = (f"rule.{rule}.normal" if rule == "first_msg_media"
+                and datos.get("is_suspicious") is False else f"rule.{rule}")
+        exp = _con_datos(f"{base}.n", cual=orden.cual_mensaje(n))
+        if exp:
+            return exp
     if rule == "first_msg_media" and datos.get("is_suspicious") is False:
         # La frase de siempre dice «con un perfil sospechoso». El 17-dic-2026 salió con
         # un perfil normal, y lo contrario estaba escrito en este mismo payload (L79).
