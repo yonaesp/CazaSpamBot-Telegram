@@ -5,7 +5,7 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
-## Sin publicar · 2026-12-19 · Los mensajes citados en los avisos se ven plegados
+## v1.10.1 · 2026-12-21 · Los mensajes citados en los avisos se ven plegados
 
 - Los avisos que citan un mensaje lo enseñan en una cita plegable: se ven las primeras líneas y el resto al tocarla.
   Antes iba en un bloque de código que ocupaba toda su altura.
