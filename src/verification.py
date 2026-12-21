@@ -19,6 +19,8 @@ import logging
 import re as _re_bio
 import os
 import random
+import time
+from datetime import date
 from pathlib import Path
 from typing import Optional
 
@@ -662,12 +664,26 @@ def _verified_ttl(settings) -> int:
         return VERIFIED_WELCOME_DELETE_AFTER_S
 
 
+def _ttl_amistosa(settings) -> int:
+    """Segundos que dura la bienvenida de quien entra sin verificación. Si el chat
+    alarga la de «verificación correcta», esta la acompaña; nunca se acorta ni se
+    vuelve permanente (es el mismo máximo que usa el barrido de `cleanup_job`)."""
+    return max(FRIENDLY_WELCOME_DELETE_AFTER_S, _verified_ttl(settings))
+
+
+# Vida mínima de una bienvenida cuando otra la deja atrás (ver `_recortar_seguidas`).
+VIDA_MINIMA_SEGUIDAS_S = 900
+
+
 # Welcomes graciosos para perfiles legítimos. Se cargan de archivos editables
 # en config/welcomes/ (una frase por línea, # para comentarios, {name} para el
 # nombre). Orden de búsqueda por chat:
-#   1. config/welcomes/<chat_id>.txt  → frases temáticas de ESE grupo
-#   2. config/welcomes/generic.txt    → genérico editable (versionado)
-#   3. _DEFAULT_WELCOMES              → fallback en código (2 frases)
+#   1. config/welcomes/<chat_id>.<MM-DD>_<MM-DD>.txt → solo entre esas fechas (Navidad)
+#   2. config/welcomes/<chat_id>.txt  → frases temáticas de ESE grupo
+#   3. config/welcomes/generic.txt    → genérico editable (versionado)
+#   4. _DEFAULT_WELCOMES              → fallback en código (2 frases)
+# Y config/welcomes/<chat_id>.plantilla.txt, opcional, pone texto propio alrededor
+# de la frase (ver `_plantilla`).
 # Los archivos por chat_id están en .gitignore (cada quien pone los suyos sin
 # subirlos); el repo solo trae generic.txt como ejemplo. También se pueden
 # desactivar del todo con FRIENDLY_WELCOMES_ENABLED=false.
@@ -689,16 +705,60 @@ def _read_phrase_file(path: Path) -> list[str]:
     return [ln.strip() for ln in raw.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
 
 
+def _hoy() -> date:
+    return date.today()
+
+
+def _pack_de_temporada(chat_id: int) -> list[str]:
+    """Frases que solo valen entre dos fechas: `<chat_id>.12-01_01-06.txt`, las dos
+    incluidas. Si la primera es mayor que la segunda, el tramo cruza el fin de año.
+    Caducan solas: nadie tiene que acordarse de quitar la Navidad en enero."""
+    hoy = f"{_hoy().month:02d}-{_hoy().day:02d}"
+    for ruta in sorted(_WELCOMES_DIR.glob(f"{chat_id}.??-??_??-??.txt")):
+        desde, hasta = ruta.name.split(".")[1].split("_")
+        dentro = desde <= hoy <= hasta if desde <= hasta else (hoy >= desde or hoy <= hasta)
+        if dentro:
+            pack = _read_phrase_file(ruta)
+            if pack:
+                return pack
+    return []
+
+
+def _plantilla(chat_id: int) -> str | None:
+    """Texto propio del grupo alrededor de la frase: `<chat_id>.plantilla.txt`, HTML
+    de Telegram con `{saludo}` donde va la frase. Sustituye al pie fijo y a los
+    botones, y hace que la bienvenida llegue sin sonido.
+
+    None si no hay o si no se puede usar: sin `{saludo}` no se saludaría a nadie, y
+    con una etiqueta sin cerrar Telegram rechaza el mensaje entero. En los dos casos
+    sale la bienvenida de siempre y queda en el log."""
+    ruta = _WELCOMES_DIR / f"{chat_id}.plantilla.txt"
+    try:
+        crudo = ruta.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    texto = "\n".join(ln for ln in crudo.splitlines() if not ln.lstrip().startswith("#")).strip()
+    if "{saludo}" not in texto:
+        log.warning("bienvenida: %s no lleva {saludo}; se usa la de siempre", ruta.name)
+        return None
+    abiertas = sorted(_re_bio.findall(r"<([a-z][a-z-]*)[^<>]*>", texto))
+    if abiertas != sorted(_re_bio.findall(r"</([a-z][a-z-]*)>", texto)):
+        log.warning("bienvenida: %s tiene una etiqueta sin cerrar; se usa la de siempre", ruta.name)
+        return None
+    return texto
+
+
 def _load_welcome_pack(chat_id: int) -> list[str]:
     """Frases de bienvenida para un chat, por orden de preferencia:
-    archivo del grupo → genérico DEL IDIOMA → genérico → fallback traducido.
+    las de estas fechas → archivo del grupo → genérico DEL IDIOMA → genérico →
+    fallback traducido.
 
     El genérico por idioma (`generic.en.txt`) va ANTES que `generic.txt` a
     propósito: `generic.txt` viene en español en el repo, así que sin este paso
     quien instalara el bot en inglés recibiría bienvenidas en español (el archivo
     existe, luego gana al fallback traducido y nadie se explica por qué).
     """
-    pack = _read_phrase_file(_WELCOMES_DIR / f"{chat_id}.txt")
+    pack = _pack_de_temporada(chat_id) or _read_phrase_file(_WELCOMES_DIR / f"{chat_id}.txt")
     if not pack:
         pack = _read_phrase_file(_WELCOMES_DIR / f"generic.{current_lang()}.txt")
     if not pack:
@@ -729,6 +789,11 @@ def _build_welcome_content(db, chat_id: int, name_html: str, verified: bool = Fa
     # La cabecera NO saluda: el propio quip del catálogo ya dice "Bienvenido/a {name}"
     # (si no, saldría "Bienvenido/a" dos veces).
     header = t("verif.ok_header") if verified else ""
+    plantilla = _plantilla(chat_id)
+    if plantilla:
+        # Los enlaces van en su texto: los botones los repetirían (siguen en el
+        # mensaje de «Soy humano»).
+        return header + plantilla.replace("{saludo}", greeting), None
     text = f"{header}{greeting}" + t("welcome.footer_wrap", footer=t("welcome.footer_fixed"))
     rows: list[list[InlineKeyboardButton]] = []
     db.migrate_legacy_welcome_button(chat_id)
@@ -752,13 +817,14 @@ def _build_welcome_content(db, chat_id: int, name_html: str, verified: bool = Fa
 async def _send_friendly_welcome(context, db, chat, user, settings) -> None:
     """Welcome amistoso para cuentas legítimas: sin mute, sin botón verify.
     Incluye solo los botones URL configurados del chat (anclado, normas, etc.).
-    Auto-borrado a los 15 min para no ensuciar el chat.
+    Se borra sola: a los 15 min, o lo que dure la del chat si la alargó.
     """
     text, keyboard = _build_welcome_content(db, chat.id, _user_name_html(user))
     try:
         sent = await context.bot.send_message(
             chat_id=chat.id, text=text, parse_mode="HTML",
             reply_markup=keyboard, disable_notification=True,
+            disable_web_page_preview=True,
         )
     except TelegramError as exc:
         log.warning("friendly_welcome send fallo chat=%s: %s", chat.id, exc)
@@ -781,15 +847,49 @@ async def _send_friendly_welcome(context, db, chat, user, settings) -> None:
             db.set_welcome_msg(chat.id, user.id, sent.message_id)
         except Exception as exc:  # noqa: BLE001
             log.debug("no se pudo recordar el welcome chat=%s user=%s: %s", chat.id, user.id, exc)
-    # Auto-borrar a los 15 min para no ensuciar el chat
+    if sent is not None:
+        _programar_borrado(context, chat.id, sent.message_id, user.id, _ttl_amistosa(settings),
+                           nombre=f"del_friendly_welcome_{chat.id}_{sent.message_id}")
+        _recortar_seguidas(context, db, chat.id, settings)
+
+
+def _programar_borrado(context, chat_id: int, message_id: int, user_id: int,
+                       segundos: float, nombre: str) -> None:
+    """Programa el borrado de una bienvenida, quitando el que ya tuviera: al recortarla
+    se vuelve a programar, y el job viejo la dejaría en el chat hasta su hora."""
     jq = context.application.job_queue
-    if jq is not None and sent is not None:
-        jq.run_once(
-            _delete_friendly_welcome_job, when=FRIENDLY_WELCOME_DELETE_AFTER_S,
-            data={"chat_id": chat.id, "message_id": sent.message_id, "user_id": user.id},
-            name=f"del_friendly_welcome_{chat.id}_{sent.message_id}",
-        )
-        borrado_diferido.apuntar(context, chat.id, sent.message_id, FRIENDLY_WELCOME_DELETE_AFTER_S)
+    if jq is None:
+        return
+    for prefijo in ("del_welcome", "del_friendly_welcome", "del_verified_welcome"):
+        for job in jq.get_jobs_by_name(f"{prefijo}_{chat_id}_{message_id}"):
+            job.schedule_removal()
+    segundos = max(1, int(segundos))
+    jq.run_once(
+        _delete_friendly_welcome_job, when=segundos,
+        data={"chat_id": chat_id, "message_id": message_id, "user_id": user_id},
+        name=nombre,
+    )
+    borrado_diferido.apuntar(context, chat_id, message_id, segundos)
+
+
+def _recortar_seguidas(context, db, chat_id: int, settings) -> None:
+    """Dos bienvenidas seguidas, sin nadie escribiendo en medio: la de arriba se borra
+    en cuanto cumple `VIDA_MINIMA_SEGUIDAS_S`. Así pueden durar horas sin que el grupo
+    se llene de saludos. Con «no borrar nunca» (0) no se toca ninguna.
+
+    Se llama al publicar una bienvenida, no al pedir la verificación: quien no llega a
+    verificarse no deja saludo, y no puede llevarse el de otro. Nunca lanza."""
+    ttl = _verified_ttl(settings)
+    if ttl <= VIDA_MINIMA_SEGUIDAS_S:
+        return
+    try:
+        for fila in db.bienvenidas_seguidas(chat_id):
+            resta = max(0, fila["verified_at"] + VIDA_MINIMA_SEGUIDAS_S - time.time())
+            _programar_borrado(
+                context, chat_id, fila["welcome_msg_id"], fila["user_id"], resta,
+                nombre=f"del_verified_welcome_{chat_id}_{fila['welcome_msg_id']}")
+    except Exception as exc:  # noqa: BLE001 — cosmético: se borrará a su hora
+        log.warning("bienvenidas seguidas: no se pudieron recortar chat=%s: %s", chat_id, exc)
 
 
 async def _delete_friendly_welcome_job(context) -> None:
@@ -798,11 +898,13 @@ async def _delete_friendly_welcome_job(context) -> None:
         await context.bot.delete_message(chat_id=data["chat_id"], message_id=data["message_id"])
     except TelegramError:
         pass
-    # Limpia también el registro pending_verification (ya no tiene sentido)
+    # Limpia también su registro, solo si sigue siendo el de ESTE mensaje: quien salió
+    # y volvió a entrar puede tener uno nuevo sin verificar, y sin esa fila se quedaría
+    # silenciado para siempre.
     db = context.bot_data.get("db")
     if db is not None and "user_id" in data:
         try:
-            db.delete_pending(data["chat_id"], data["user_id"])
+            db.delete_pending_de_mensaje(data["chat_id"], data["user_id"], data["message_id"])
         except Exception:  # noqa: BLE001
             pass
 
@@ -1213,7 +1315,7 @@ async def on_join(
     try:
         sent = await context.bot.send_message(
             chat_id=chat.id, text=text, parse_mode="HTML",
-            reply_markup=keyboard, disable_notification=False,
+            reply_markup=keyboard, disable_notification=_plantilla(chat.id) is not None,
         )
     except TelegramError as exc:
         log.warning("verification welcome send fallo chat=%s: %s", chat.id, exc)
@@ -1303,14 +1405,16 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             )
             # Borrado contado desde AHORA (no desde el envío del prompt). El TTL es
             # el del chat, y 0 significa dejarlo para siempre: no se programa nada.
-            ttl = _verified_ttl(db.get_chat_settings(chat_id))
-            if jq is not None and ttl > 0:
-                jq.run_once(
-                    _delete_friendly_welcome_job, when=ttl,
-                    data={"chat_id": chat_id, "message_id": welcome_msg_id, "user_id": target_user_id},
-                    name=f"del_verified_welcome_{chat_id}_{welcome_msg_id}",
-                )
-                borrado_diferido.apuntar(context, chat_id, welcome_msg_id, ttl)
+            settings = db.get_chat_settings(chat_id)
+            ttl = _verified_ttl(settings)
+            if ttl > 0:
+                _programar_borrado(context, chat_id, welcome_msg_id, target_user_id, ttl,
+                                   nombre=f"del_verified_welcome_{chat_id}_{welcome_msg_id}")
+                _recortar_seguidas(context, db, chat_id, settings)
+            else:
+                # La hora del aviso de «Soy humano» sigue apuntada en la base, y el
+                # barrido borraría el mensaje que se quiere dejar para siempre.
+                db.olvidar_borrado(chat_id, welcome_msg_id)
         except TelegramError as exc:
             # "message is not modified" = doble callback con el mismo quip: el
             # mensaje YA muestra un welcome (lo editó el otro click), NO lo borramos.

@@ -1686,6 +1686,29 @@ class DB:
                 (chat_id, user_id),
             )
 
+    def delete_pending_de_mensaje(self, chat_id: int, user_id: int, welcome_msg_id: int) -> None:
+        """Como `delete_pending`, pero solo si la fila es la de ese mensaje."""
+        with self._cur() as c:
+            c.execute(
+                "DELETE FROM pending_verifications WHERE chat_id=? AND user_id=? AND welcome_msg_id=?",
+                (chat_id, user_id, welcome_msg_id),
+            )
+
+    def bienvenidas_seguidas(self, chat_id: int) -> list[sqlite3.Row]:
+        """Bienvenidas a la vista que tienen otra más nueva justo detrás, sin que
+        nadie haya escrito entre las dos."""
+        with self._cur() as c:
+            filas = c.execute(
+                "SELECT user_id, welcome_msg_id, verified_at FROM pending_verifications "
+                "WHERE chat_id=? AND welcome_msg_id IS NOT NULL AND verified_at IS NOT NULL "
+                "ORDER BY welcome_msg_id", (chat_id,)).fetchall()
+            return [
+                vieja for vieja, nueva in zip(filas, filas[1:])
+                if c.execute(
+                    "SELECT 1 FROM mensajes_recientes WHERE chat_id=? AND msg_id>? AND msg_id<? LIMIT 1",
+                    (chat_id, vieja["welcome_msg_id"], nueva["welcome_msg_id"])).fetchone() is None
+            ]
+
     def pending_welcomes_past_ttl(
         self, prompt_ttl_seconds: int, verified_ttl_seconds: int,
     ) -> list[sqlite3.Row]:

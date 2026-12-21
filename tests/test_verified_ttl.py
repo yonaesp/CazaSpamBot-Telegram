@@ -103,3 +103,12 @@ def test_el_panel_ofrece_nunca_y_cinco_minutos():
     from src import config_panel as cp
     assert 0 in cp._WELCOME_TTL_PRESETS      # nunca
     assert 300 in cp._WELCOME_TTL_PRESETS    # 5 min
+
+
+def test_la_verificada_puede_durar_tres_horas_y_la_otra_no(tmp_path):
+    from src import config_panel as cp
+    _, s = _s(tmp_path, 10800)
+    marcados = [b.text for fila in cp.build_verified_ttl_keyboard(-100, s).inline_keyboard
+                for b in fila if b.text.startswith("✅")]
+    assert marcados == ["✅ " + cp._ttl_label(10800)]
+    assert 10800 not in cp._WELCOME_TTL_PRESETS   # el aviso de «Soy humano» no se queda horas

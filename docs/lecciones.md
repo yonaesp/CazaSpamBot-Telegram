@@ -86,6 +86,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L78](#l78) · «Cada uno lo configure como quiera»: admins que se apuntan solos y avisos de error que se explican
 - [L79](#l79) · La portada de una noticia a los 9 segundos: la prisa no es contenido
 - [L80](#l80) · «Dice primer mensaje pero era su segundo»: las reglas de los tres primeros no sabían cuál era
+- [L81](#l81) · Bienvenidas con plantilla, de temporada y seguidas: lo que cambia cuando duran horas
 
 ---
 
@@ -2281,3 +2282,39 @@ escribe el ordinal pasa el número). Escena en el simulador: pregunta y a los 10
 
 **La regla.** Un texto que afirma un dato («su primer mensaje», «a los 21 s») tiene que salir del dato del mensaje que se
 juzga, no del nombre de la regla.
+
+---
+
+<a id="l81"></a>
+## L81 · Bienvenidas con plantilla, de temporada y seguidas: lo que cambia cuando duran horas
+
+**El encargo** (21-dic-2026, Windows 10 y 11): el anclado lo primero, el enlace a las claves más abajo, una felicitación
+de Navidad al azar y «no borres el mensaje de bienvenida hasta unas 12h después a menos que entren varios nuevos y sean
+seguidos los mensajes (esto creo que ya estaba así)». No estaba: duraba 5 min (15 la de quien entra sin verificación) y
+nada miraba si había varias seguidas. Al enseñarle el diseño lo dejó en **3 h como máximo y mensajes silenciosos**, y
+quitó el botón del anclado, que repetía el enlace.
+
+**Medido** (30 días). 79 entradas en Windows 10 y 92 en Windows 11; se verifican 46 y 38, casi todos en menos de un
+minuto (41 y 34); como mucho 4 en 12 h. El mensaje que `getChat` da como anclado en Windows 11 no es el de las normas,
+sino el último que se ancló (un chollo): el enlace bueno es el del botón de siempre, `t.me/Windows11ESP/2`.
+
+**Cómo está hecho.** Dos ficheros opcionales por grupo, fuera del repo: `<chat_id>.plantilla.txt` (HTML con `{saludo}`;
+sustituye al pie y a los botones, y silencia también el «Soy humano») y `<chat_id>.<MM-DD>_<MM-DD>.txt` (frases entre dos
+fechas, puede cruzar el año). Sin ellos no cambia nada en ningún grupo. La duración es `verified_ttl_s` de siempre, puesta
+a 10800 **solo en esos dos chats y directamente en la base**: con `/sync` encendido, el panel la aplicaría a todos.
+
+**Las seguidas** (`_recortar_seguidas`): al publicarse una bienvenida, la anterior se borra al cumplir 15 min si no hay
+nada en `mensajes_recientes` entre las dos. Se mira al **publicar** el saludo y no al entrar la persona: una de cada
+cuatro entradas caduca sin verificarse y no deja saludo, así que borraría el de otro sin poner nada. Lo que escribe un
+admin anónimo o un canal no está en esa tabla: ahí la vieja se va a los 15 min aunque hubiera algo en medio.
+
+**Tres fallos que con 5 min casi no se veían**:
+- Con «no borrar nunca» (0), la hora del aviso de «Soy humano» seguía en `borrados_pendientes` y el barrido borraba el
+  mensaje a los 15 min. Desde L61.
+- El job de una bienvenida vieja borraba la fila de `pending_verifications` de esa persona, fuera la que fuera. Quien
+  salía y volvía a entrar con otro botón sin pulsar se quedaba silenciado sin fila: nadie lo habría soltado.
+- La de quien entra sin verificación duraba 15 min fijos, dijera lo que dijera el chat.
+
+**Lo que se probó.** `tests/test_bienvenida_l81.py`, con una cola que imita a la de verdad (nombres, horas y
+cancelaciones), y trece errores metidos a propósito, todos cazados. La primera pasada de esos errores no valió: dos tests
+ya fallaban sin tocar nada y todo salía «cazado». **La prueba de mutaciones empieza por el código sin tocar en verde.**

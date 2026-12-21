@@ -56,6 +56,8 @@ _EDIT_FIELDS = {"w": "welcome_text", "r": "rules_text"}
 
 # Autoborrado de la bienvenida, en segundos (0 = no se borra nunca).
 _WELCOME_TTL_PRESETS = [0, 300, 900, 3600]
+# La de «verificación correcta» puede quedarse más: ya no espera a que nadie pulse.
+_VERIFIED_TTL_PRESETS = [*_WELCOME_TTL_PRESETS, 10800]
 
 # Warns: presets del límite y acciones válidas (las mismas que acepta /warnaction).
 _WARN_LIMITS = [1, 3, 5, 10]
@@ -523,7 +525,7 @@ def build_verified_ttl_keyboard(chat_id: int, s) -> InlineKeyboardMarkup:
     fila = [
         InlineKeyboardButton(("✅ " if v == cur else "") + _ttl_label(v),
                              callback_data=f"{PREFIX}:vdset:{v}:{cid}")
-        for v in _WELCOME_TTL_PRESETS
+        for v in _VERIFIED_TTL_PRESETS
     ]
     return InlineKeyboardMarkup([
         fila,
@@ -1376,7 +1378,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         except (IndexError, ValueError):
             await q.answer(t("cfg.invalid_val"))
             return
-        if cid is None or val not in _WELCOME_TTL_PRESETS:
+        if cid is None or val not in _VERIFIED_TTL_PRESETS:
             await q.answer(t("cfg.invalid_opt"))
             return
         db.ensure_chat_settings(cid)

@@ -199,13 +199,17 @@ def test_ningun_borrado_se_programa_por_fuera():
 
 
 def test_los_jobs_de_borrado_propios_tambien_se_apuntan():
-    """Los tres que borran con su propio job (bienvenidas y aviso suave) llevan `apuntar`."""
-    for ruta, nombre in (("src/verification.py", "del_friendly_welcome_"),
-                         ("src/verification.py", "del_verified_welcome_"),
-                         ("src/gentle_warning.py", "del_gentle_")):
-        src = Path(ruta).read_text(encoding="utf-8")
-        tras = src[src.index(nombre):][:400]
-        assert "borrado_diferido.apuntar(" in tras, (ruta, nombre)
+    """Los que borran con su propio job (bienvenidas y aviso suave) llevan `apuntar`."""
+    src = Path("src/gentle_warning.py").read_text(encoding="utf-8")
+    assert "borrado_diferido.apuntar(" in src[src.index("del_gentle_"):][:400]
+    # Las bienvenidas pasan todas por `_programar_borrado`: es el único que encola su job.
+    assert "borrado_diferido.apuntar(" in ast.unparse(_fn("src/verification.py", "_programar_borrado"))
+    src = Path("src/verification.py").read_text(encoding="utf-8")
+    encolan = [f.name for f in ast.walk(ast.parse(src))
+               if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))
+               and any(isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "run_once"
+                       for n in ast.walk(f))]
+    assert encolan == ["_programar_borrado"]
 
 
 def test_el_barrido_esta_programado():

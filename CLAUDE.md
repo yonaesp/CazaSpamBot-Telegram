@@ -1,6 +1,6 @@
 # CazaSpamBot — Bot Antispam Telegram
 
-Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~29.700 LOC en `src/`, Podman, **2598 tests**, 29 detectores (un módulo cada uno en `src/detectors/`).
+Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~29.700 LOC en `src/`, Podman, **2627 tests**, 29 detectores (un módulo cada uno en `src/detectors/`).
 
 > **Estado: PRODUCCIÓN.** No es un esqueleto. Cualquier cambio afecta grupos reales con miles de usuarios. **Investiga > Confirma > Actúa.**
 
@@ -174,7 +174,7 @@ Warns (L37): `/warn` `/warns` `/rmwarn` `/resetwarns` los usan los admins **de e
 
 **Qué avisos por privado suenan** (`notify_prefs.sin_sonido`): primer botón de `/alertas`, en ciclo **solo lo importante** (defecto) · todo · nada. Importante = necesita que decidas o un grupo queda con menos protección (reporte @admin, avalancha, me quitan permisos o me echan, un admin banea en masa, revisión «¿es spam?», readmiten a un baneado, Han mudo esperando, error interno, y el aviso de confianza solo si un veterano habría caído baneado o expulsado). ⚠️ **Todo envío nuevo al privado lleva `disable_notification=notify_prefs.sin_sonido(db, importante=…)`**: un meta-test (ast) lo exige y fija la lista de importantes; solo se libran las respuestas a una orden tuya (`/scan`, acuses). «No recibir» es dejar de mandarlo; «sonido», si suena (L38).
 
-Bienvenidas (L39): `config/welcomes/<chat_id>.txt` → `generic.<lang>.txt` → `generic.txt` → fallback traducido (el genérico por idioma va antes porque `generic.txt` está en español). El mensaje de verificación se edita al de «verificación correcta»; su vida la da `chat_settings.verified_ttl_s` (NULL = hereda `VERIFIED_WELCOME_DELETE_AFTER_S`, 5 min; **0 = no se borra nunca**, así que no se resuelve con un `or`; lo resuelve `_verified_ttl()`), y se borra en dos sitios que respetan el 0 (el `jq.run_once` y el barrido del `cleanup_job`). Botón «✅ Soy humano · Entrar» (test: ≤22 caracteres, no todo en mayúsculas): si cambia, cambian los pies que lo citan. El pie del sospechoso no publica motivos. Cada línea del catálogo es el saludo completo (`📥 Bienvenido/a {name}. <gracia temática>`).
+Bienvenidas (L39): `config/welcomes/<chat_id>.txt` → `generic.<lang>.txt` → `generic.txt` → fallback traducido (el genérico por idioma va antes porque `generic.txt` está en español). El mensaje de verificación se edita al de «verificación correcta»; su vida la da `chat_settings.verified_ttl_s` (NULL = hereda `VERIFIED_WELCOME_DELETE_AFTER_S`, 5 min; **0 = no se borra nunca**, así que no se resuelve con un `or`; lo resuelve `_verified_ttl()`), y se borra en dos sitios que respetan el 0 (el `jq.run_once` y el barrido del `cleanup_job`). Botón «✅ Soy humano · Entrar» (test: ≤22 caracteres, no todo en mayúsculas): si cambia, cambian los pies que lo citan. El pie del sospechoso no publica motivos. Cada línea del catálogo es el saludo completo (`📥 Bienvenido/a {name}. <gracia temática>`). Antes que el del grupo van sus frases de temporada, `<chat_id>.<MM-DD>_<MM-DD>.txt`. `<chat_id>.plantilla.txt` (HTML con `{saludo}`) sustituye al pie y a los botones, y silencia la bienvenida y el «Soy humano». Windows 10 y 11: plantilla, Navidad y `verified_ttl_s` = 10800 puesto en la base, solo en esos dos (con `/sync` el panel lo pondría en todos). Si dura más de 15 min, `_recortar_seguidas` borra la anterior cuando no ha escrito nadie en medio; se llama al publicar el saludo, nunca al entrar la persona. Todo borrado de una bienvenida pasa por `_programar_borrado` (hay test) (L81).
 
 ## Jobs programados (`main.py`)
 
@@ -286,4 +286,4 @@ GitHub guarda solo 14 días: `scripts/traffic_log.py` los acumula en `traffic/hi
 
 Lo nuevo va en su apartado temático de este fichero como invariante de 1-3 líneas (qué no hacer, el número medido, el test que lo fija), nunca al final por fecha. El relato (el caso, la medida, lo que se probó) va a `docs/lecciones.md` como lección nueva, con su línea en el índice, y aquí se cita con `(Ln)`. Un procedimiento de varios pasos que se usa a veces, a una skill en `.claude/skills/`. Las preferencias del admin y el estado del trabajo, a la memoria.
 
-*Actualizado: 2026-12-21 — 29 detectores, 2598 tests, 1.398 claves por idioma.*
+*Actualizado: 2026-12-21 — 29 detectores, 2627 tests, 1.398 claves por idioma.*

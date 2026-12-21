@@ -5,6 +5,15 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
+## Sin publicar · 2026-12-21 · Bienvenidas con texto propio, de temporada y que duran más
+
+- Cada grupo puede tener su plantilla de bienvenida (`config/welcomes/<chat_id>.plantilla.txt`): enlaces y texto propios
+  alrededor de la frase al azar. Con ella, la bienvenida llega sin sonido.
+- Frases que solo salen entre dos fechas (`<chat_id>.12-01_01-06.txt`), para Navidad o cualquier otra. Se quitan solas.
+- El mensaje de «verificación correcta» puede quedarse 3 horas. Si llegan varias bienvenidas seguidas sin que nadie
+  escriba en medio, se borra la anterior cuando cumple 15 minutos.
+- Arreglado: con «no borrar nunca», el mensaje de «verificación correcta» se borraba igualmente a los 15 minutos.
+
 ## Sin publicar · 2026-12-21 · Los avisos dicen qué mensaje era
 
 - Las reglas de los primeros mensajes miran los tres primeros, pero su texto decía siempre «primer mensaje». Ahora dicen
