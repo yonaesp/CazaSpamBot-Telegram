@@ -12,7 +12,7 @@ la fecha.
   entrar», que vale para cualquiera de ellos.
 - Un adjunto suelto de un perfil normal sigue sin castigo y con aviso, ahora con el número real del mensaje.
 
-## Sin publicar · 2026-12-19 · Los mensajes citados en los avisos se ven plegados
+## v1.10.1 · 2026-12-21 · Los mensajes citados en los avisos se ven plegados
 
 - Los avisos que citan un mensaje lo enseñan en una cita plegable: se ven las primeras líneas y el resto al tocarla.
   Antes iba en un bloque de código que ocupaba toda su altura.
