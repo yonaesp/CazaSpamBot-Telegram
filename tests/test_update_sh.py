@@ -32,7 +32,13 @@ case "$1" in
     fi
     (sleep 1; touch data/heartbeat) >/dev/null 2>&1 &
     ;;
-  exec) echo preupdate-test.db ;;
+  build) [ -n "$FAKE_BUILD_FAILS" ] && exit 1 ;;
+  exec)
+    [ -n "$FAKE_STOPPED" ] && exit 1
+    case "$*" in *"python -c"*)
+      [ -n "$FAKE_BACKUP_FAILS" ] && { echo "disk is full" >&2; exit 1; }
+      echo preupdate-test.db ;;
+    esac ;;
   ps) echo cid123 ;;
   pull) cp "$FAKE_STATE/remote" "$FAKE_STATE/tagged" ;;
 esac
@@ -237,6 +243,36 @@ def test_si_tampoco_arranca_la_anterior_avisa_sin_poner_el_token_en_la_linea(ban
     assert "SECRETO" in stdin.read_text()
 
 
+def test_si_no_se_puede_compilar_el_bot_sigue_y_se_reintenta(banco):
+    """Un corte de red al compilar no es una versión rota: el contenedor de antes sigue en
+    marcha. Se daba por fallida para siempre y se avisaba de que el bot estaba parado."""
+    antes = banco.head()
+    nueva = banco.publicar("1.1.0", empujar=True)
+    r = banco.correr("--unattended", env={"FAKE_BUILD_FAILS": "1"})
+    assert r.returncode == 1 and "keeps running v1.0.0" in r.stderr, r.stdout + r.stderr
+    assert banco.head() == antes and "up -d" not in banco.llamadas()
+    assert not (banco.work / ".update-failed").exists()
+    r = banco.correr("--unattended")
+    assert r.returncode == 0 and banco.head() == nueva, r.stdout + r.stderr
+
+
+def test_sin_copia_de_la_base_no_se_actualiza(banco):
+    """Con el disco lleno decía «el bot no está en marcha» y actualizaba sin copia."""
+    antes = banco.head()
+    banco.publicar("1.1.0", empujar=True)
+    r = banco.correr("--yes", env={"FAKE_BACKUP_FAILS": "1"})
+    assert r.returncode == 1 and "back up the database" in r.stderr, r.stdout + r.stderr
+    assert "disk is full" in r.stderr
+    assert banco.head() == antes and "up -d" not in banco.llamadas()
+
+
+def test_con_el_bot_parado_se_actualiza_sin_copia_y_se_dice(banco):
+    nueva = banco.publicar("1.1.0", empujar=True)
+    r = banco.correr("--yes", env={"FAKE_STOPPED": "1"})
+    assert r.returncode == 0 and "isn't running" in r.stdout, r.stdout + r.stderr
+    assert banco.head() == nueva
+
+
 def test_auto_solo_sigue_las_versiones_estables(banco, tmp_path):
     _git(banco.work, "checkout", "-q", "-b", "main", "origin/main")
     r = banco.correr("--auto")
@@ -294,3 +330,22 @@ def test_imagen_rota_vuelve_a_la_anterior(banco, imagen):
     assert r.returncode == 2, r.stdout + r.stderr
     assert (estado / "running").read_text().strip() == "sha-old"
     assert "engine tag sha-old ghcr.io/example/cazaspambot:1" in banco.llamadas()
+
+
+@pytest.mark.parametrize("caso", ["fallida", "check", "sin terminal", "mayor", "sin copia"])
+def test_mirar_una_imagen_no_la_deja_puesta(banco, imagen, caso):
+    """`pull` mueve la etiqueta: si no se instala, el siguiente `up -d` (por cambiar el
+    .env, por ejemplo) arrancaba la versión que se acababa de descartar."""
+    carpeta, estado = imagen
+    args, env, rc = {"fallida": (["--unattended"], {}, 0), "check": (["--check"], {}, 10),
+                     "sin terminal": ([], {}, 1), "mayor": (["--unattended"], {}, 0),
+                     "sin copia": (["--yes"], {"FAKE_BACKUP_FAILS": "1"}, 1)}[caso]
+    if caso == "fallida":
+        (carpeta / ".update-failed").write_text("sha-new\n")
+    if caso == "mayor":
+        (estado / "label-sha-new").write_text("2.0.0\n")
+    motor = _ejecutable(banco.tmp / "fakeengine", FAKE_ENGINE)
+    r = banco.correr(*args, cwd=carpeta, env={"ENGINE": str(motor), "FAKE_STATE": str(estado), **env})
+    assert r.returncode == rc, r.stdout + r.stderr
+    assert (estado / "tagged").read_text().strip() == "sha-old"
+    assert (estado / "running").read_text().strip() == "sha-old"

@@ -465,7 +465,7 @@ async def main() -> int:
     autoban_uids: set[int] = set()
     review_candidates: list[MemberFlags] = []
     seen_review_uids: set[int] = set()
-    for cid, members in suspicious_by_chat.items():
+    for members in suspicious_by_chat.values():
         for m in members:
             if m.is_admin:
                 continue

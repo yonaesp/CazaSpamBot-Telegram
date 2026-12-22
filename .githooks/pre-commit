@@ -1,8 +1,18 @@
 #!/bin/bash
-# Nada se commitea con algo en rojo (L56). Solo si el commit toca código, tests, listas o el simulador.
+# Nada se commitea con algo en rojo (L56). Solo si el commit toca código, tests, listas, scripts o
+# los documentos con cifras que un test compara con el código.
 # Saltárselo a sabiendas: git commit --no-verify (y decir por qué).
-cambios=$(git diff --cached --name-only -- src tests config scripts/simular.py ruff.toml)
+rutas=(src tests config scripts ruff.toml update.sh docs README.md README.es.md)
+cambios=$(git diff --cached --name-only -- "${rutas[@]}")
 [ -z "$cambios" ] && exit 0
+# Se comprueba la carpeta de trabajo, no lo preparado: si no son lo mismo, un fichero sin añadir
+# daría verde aquí y rojo a quien clone (L82).
+fuera=$(git status --porcelain -- "${rutas[@]}" | grep -E '^(\?\?|.[^ ])')
+if [ -n "$fuera" ]; then
+    echo "pre-commit: esto no va en el commit y falsearía la comprobación (git add, o git stash -u):" >&2
+    echo "$fuera" >&2
+    exit 1
+fi
 echo "pre-commit: comprobando antes de commitear…"
 raiz=$(git rev-parse --show-toplevel)
 # Sin las variables que fijan el repo: en un worktree van con ruta absoluta y un `git` lanzado

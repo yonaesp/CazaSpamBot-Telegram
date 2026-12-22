@@ -324,10 +324,10 @@ if __name__ == "__main__":
         raise SystemExit(main())
     except KeyboardInterrupt:
         print("\nCancelado.")
-        raise SystemExit(130)
+        raise SystemExit(130) from None
     except EOFError:
         # Sin terminal (p. ej. `docker run` sin -it o un pipe): antes salía un
         # traceback. El asistente necesita a alguien que conteste.
         print("\nEl asistente es interactivo: ejecútalo en una terminal, o copia "
               ".env.example a .env y edítalo a mano.")
-        raise SystemExit(1)
+        raise SystemExit(1) from None

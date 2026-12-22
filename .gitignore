@@ -40,7 +40,7 @@ config/blacklist/custom/
 
 # Notas y herramientas personales del despliegue original (no útiles a terceros)
 SETUP-INICIAL.txt
-scripts/rose_inspector.py
+scripts/rose_inspector.py*
 
 # Claude Code: config personal del workspace (opcional, no necesaria para el bot)
 .claude/

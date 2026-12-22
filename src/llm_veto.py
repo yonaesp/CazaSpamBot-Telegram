@@ -53,6 +53,10 @@ MAX_SCORE = 160
 # Tope duro. Los updates se procesan de uno en uno: pasado esto, se sigue sin veto.
 TIMEOUT_S = 8.0
 
+# La respuesta son dos líneas, pero los modelos 5 razonan antes por defecto y eso sale del
+# mismo cupo: con 64 podía agotarse sin llegar a contestar, y no se vetaba nunca.
+MAX_TOKENS = 1024
+
 # Cuánto texto del mensaje se manda. De sobra para juzgar y acotado para no
 # depender de la longitud de lo que escriba un spammer.
 MAX_CHARS = 1500
@@ -116,7 +120,7 @@ async def _preguntar(cfg, texto: str, reglas, chat_titulo: str | None) -> tuple[
     )
     respuesta = await cliente.messages.create(
         model=getattr(cfg, "llm_veto_model", "claude-opus-5"),
-        max_tokens=64,
+        max_tokens=MAX_TOKENS,
         system=_SISTEMA,
         messages=[{"role": "user", "content": pregunta}],
     )
@@ -129,6 +133,8 @@ async def _preguntar(cfg, texto: str, reglas, chat_titulo: str | None) -> tuple[
     salida = "".join(b.text for b in respuesta.content if getattr(b, "type", None) == "text")
     lineas = [ln.strip() for ln in salida.strip().splitlines() if ln.strip()]
     if not lineas:
+        log.warning("llm_veto: respuesta vacía (stop_reason=%s); se mantiene la decisión",
+                    getattr(respuesta, "stop_reason", None))
         return False, ""
     veredicto = lineas[0].lower()
     motivo = lineas[1][:120] if len(lineas) > 1 else ""

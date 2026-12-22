@@ -5,6 +5,17 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
+## Sin publicar · 2026-12-22 · El actualizador no da por rota una versión que no lo está
+
+- `update.sh`: si no se puede compilar la versión nueva (un corte de red, por ejemplo), el bot sigue con la que tenía y
+  lo reintenta la vez siguiente. Antes la descartaba para siempre y podía avisar de que el bot estaba parado sin estarlo.
+- `update.sh`: si no se puede copiar la base de datos, no actualiza. Antes decía que el bot no estaba en marcha y seguía.
+- `update.sh` con la imagen publicada: mirar si hay versión nueva, o saltarse una que falló, ya no la deja puesta para el
+  siguiente `docker compose up -d`.
+- La segunda opinión opcional (`LLM_VETO`) tenía tan poco sitio para contestar que podía no contestar nunca. Ahora cabe,
+  y una respuesta vacía queda en el log.
+- Quitadas de `.env.example` tres opciones que no hacían nada: `LLM_ENABLED`, `LLM_PROVIDER` y `LLM_MODEL`.
+
 ## Sin publicar · 2026-12-21 · Bienvenidas con texto propio, de temporada y que duran más
 
 - Cada grupo puede tener su plantilla de bienvenida (`config/welcomes/<chat_id>.plantilla.txt`): enlaces y texto propios

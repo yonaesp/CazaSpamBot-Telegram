@@ -107,7 +107,7 @@ async def main() -> int:
     print()
     print("=== MENSAJES (más antiguo → más reciente) ===")
     flat = []
-    for title, present, msgs in all_messages:
+    for title, _present, msgs in all_messages:
         for m in msgs:
             flat.append((m.date, title, m))
     flat.sort(key=lambda x: x[0])

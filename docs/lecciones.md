@@ -87,6 +87,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L79](#l79) · La portada de una noticia a los 9 segundos: la prisa no es contenido
 - [L80](#l80) · «Dice primer mensaje pero era su segundo»: las reglas de los tres primeros no sabían cuál era
 - [L81](#l81) · Bienvenidas con plantilla, de temporada y seguidas: lo que cambia cuando duran horas
+- [L82](#l82) · Repaso de los scripts: cada «no he podido» que se contaba como otra cosa
 
 ---
 
@@ -2318,3 +2319,30 @@ admin anónimo o un canal no está en esa tabla: ahí la vieja se va a los 15 mi
 **Lo que se probó.** `tests/test_bienvenida_l81.py`, con una cola que imita a la de verdad (nombres, horas y
 cancelaciones), y trece errores metidos a propósito, todos cazados. La primera pasada de esos errores no valió: dos tests
 ya fallaban sin tocar nada y todo salía «cazado». **La prueba de mutaciones empieza por el código sin tocar en verde.**
+
+---
+
+<a id="l82"></a>
+## L82 · Repaso de los scripts: cada «no he podido» que se contaba como otra cosa
+
+**Por qué** (22-dic-2026): el admin pidió a las sesiones que repasaran lo que tienen montado. En los scripts salió el mismo
+fallo con cinco caras: un error que se tomaba por un estado normal.
+
+- **`update.sh`, compilar**: `up --build` que falla por la red contaba como «la versión nueva no arranca». La apuntaba en
+  `.update-failed`, así que la automática no la probaba nunca más, y si la vuelta atrás tampoco compilaba avisaba de «el bot
+  está parado» con el contenedor viejo en marcha. Ahora compila antes de tocar nada; si no puede, deshace el `merge` y sale.
+- **`update.sh`, copia**: cualquier fallo de la copia decía «el bot no está en marcha» y seguía sin copia. Ahora pregunta
+  primero si está en marcha (`exec true`); si lo está y la copia falla, no actualiza.
+- **`update.sh`, imagen**: `pull` mueve la etiqueta aunque luego no se instale (`--check`, versión mayor, una que ya falló,
+  contestar que no). El siguiente `up -d`, por cambiar el `.env`, arrancaba justo la descartada. `leave_as_it_was` la devuelve.
+- **pre-commit**: comprueba la carpeta de trabajo, no lo preparado. Un fichero sin añadir daba verde aquí y rojo a quien
+  clonara. Ahora se niega y lo dice. Entran también los documentos con cifras, `scripts/` y `update.sh`.
+- **`llm_veto`**: los modelos 5 razonan por defecto y eso sale de `max_tokens` (documentación de Anthropic, 22-dic). Con 64
+  la respuesta podía salir vacía, que se leía como «no vetar» sin decir nada. Son 1024 y el vacío deja un WARNING. Aquí está
+  apagado y no se ha medido con la API: antes de encenderlo, probarlo con mensajes reales y mirar los 8 s de tope.
+
+De paso, fuera del repo una copia `.bak` de un script personal que entró con un `git add -A` el 29-ago (sin secretos ni
+datos), y tres opciones `LLM_*` que se leían y no usaba nadie.
+
+**Lo que se probó.** Los tests nuevos (`test_update_sh.py`, `test_pre_commit.py`, `test_llm_veto.py`) se escribieron primero:
+11 en rojo con el código de antes, todos en verde después.

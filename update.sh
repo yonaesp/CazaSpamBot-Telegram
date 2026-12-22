@@ -138,12 +138,22 @@ with open("/app/data/update-pending.json", "w") as f:
 print(os.path.basename(dest))
 '
     local copy
-    if copy=$(exec_bot python -c "$code" "$1" "$2" 2>/dev/null); then
-        say "Database backed up: data/backups/$copy" "Base de datos copiada: data/backups/$copy"
-    else
+    if ! exec_bot true >/dev/null 2>&1; then
         say "The bot isn't running: updating without a database backup." \
             "El bot no está en marcha: actualizo sin copiar la base de datos."
+    elif copy=$(exec_bot python -c "$code" "$1" "$2"); then
+        say "Database backed up: data/backups/$copy" "Base de datos copiada: data/backups/$copy"
+    else
+        leave_as_it_was
+        die "Couldn't back up the database (is the disk full?). Nothing was updated." \
+            "No he podido copiar la base de datos (¿disco lleno?). No he actualizado nada."
     fi
+}
+
+# 'pull' moves the image tag even if the new version isn't installed in the end:
+# without this, your next 'docker compose up -d' would start it.
+leave_as_it_was() {
+    if [ "$MODE" = image ]; then "${ENGINE_CMD[@]}" tag "$OLD" "$REF"; fi
 }
 
 # Healthy = the bot wrote its heartbeat (data/heartbeat, every 30 s) at least
@@ -313,30 +323,43 @@ else
     say "New version: ${FROM:-?} → ${TO:-?} ($REF)." "Versión nueva: ${FROM:-?} → ${TO:-?} ($REF)."
 fi
 
-[ "$ACTION" = check ] && exit 10
+if [ "$ACTION" = check ]; then leave_as_it_was; exit 10; fi
 
 if [ "$UNATTENDED" = 1 ]; then
     if [ -n "$FROM" ] && [ -n "$TO" ] && [ "$(major "$TO")" != "$(major "$FROM")" ]; then
         say "$TO is a major version: install it by hand after reading what's new." \
             "$TO es una versión mayor: instálala a mano después de leer las novedades."
+        leave_as_it_was
         exit 0
     fi
     if [ "$(cat "$FAILED_FILE" 2>/dev/null)" = "$NEW" ]; then
         say "That version already failed here once: skipping it." "Esa versión ya falló aquí una vez: no la repito."
+        leave_as_it_was
         exit 0
     fi
 fi
 
 if [ "$YES" = 0 ]; then
-    [ -t 0 ] || die "Not a terminal: use --yes to install without asking." "No es un terminal: usa --yes para instalar sin preguntar."
+    if [ ! -t 0 ]; then
+        leave_as_it_was
+        die "Not a terminal: use --yes to install without asking." "No es un terminal: usa --yes para instalar sin preguntar."
+    fi
     read -r -p "$(say 'Install it now? The bot restarts for about a minute. [Y/n] ' '¿La instalo ya? El bot se reinicia durante un minuto. [S/n] ')" r
-    case "$r" in ""|[YySs]*) ;; *) exit 0 ;; esac
+    case "$r" in ""|[YySs]*) ;; *) leave_as_it_was; exit 0 ;; esac
 fi
 
 before_restart "${FROM:-?}" "${TO:-?}"
 
 if [ "$MODE" = source ]; then
     git_ merge --ff-only --quiet "origin/$BRANCH"
+    # Build before touching the running bot. If it can't (no network, say), that's
+    # not a broken version: the old container is still up and the next run retries.
+    if ! "${COMPOSE_CMD[@]}" build "$SERVICE"; then
+        git_ reset --quiet --keep "$OLD"
+        exec_bot rm -f /app/data/update-pending.json >/dev/null 2>&1 || true
+        die "Couldn't build ${TO:-the new version}: the bot keeps running ${FROM:-the one you had}. Try again later." \
+            "No he podido compilar la ${TO:-versión nueva}: el bot sigue en marcha con la ${FROM:-que tenías}. Prueba más tarde."
+    fi
 fi
 
 if start_bot; then

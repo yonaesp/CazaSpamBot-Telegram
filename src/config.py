@@ -72,10 +72,6 @@ class Config:
     # públicos sin la cuenta secundaria. Los detectores Bot-API siguen activos.
     telethon_enabled: bool
 
-    llm_enabled: bool
-    llm_provider: str
-    llm_model: str
-    anthropic_api_key: str
 
     ban_score: int
     kick_score: int
@@ -224,10 +220,6 @@ def load_config() -> Config:
         # Telethon. Default false para el repo público; en nuestro .env va en true.
         report_before_ban=_bool("REPORT_BEFORE_BAN", False),
         telethon_enabled=_bool("TELETHON_ENABLED", True),
-        llm_enabled=_bool("LLM_ENABLED", False),
-        llm_provider=os.getenv("LLM_PROVIDER", "anthropic"),
-        llm_model=os.getenv("LLM_MODEL", "claude-haiku-4-5-20251001"),
-        anthropic_api_key=os.getenv("ANTHROPIC_API_KEY", ""),
         ban_score=_int("BAN_SCORE", 100),
         kick_score=_int("KICK_SCORE", 70),
         mute_score=_int("MUTE_SCORE", 40),

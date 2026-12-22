@@ -200,3 +200,25 @@ async def test_no_se_le_manda_nada_de_la_base_de_datos(monkeypatch):
     assert "el mensaje" in enviado and "commercial_ad" in enviado
     for filtrado in ("user_id", "trust", "join_ts", "msg_count"):
         assert filtrado not in enviado
+
+
+# ------------------------------------------ el razonamiento gasta de la respuesta
+
+@pytest.mark.asyncio
+async def test_hay_sitio_para_razonar_y_un_corte_queda_en_el_log(monkeypatch, caplog):
+    """Los modelos 5 razonan por defecto y eso cuenta en `max_tokens`: con 64 la respuesta
+    podía salir vacía, y entonces no se vetaba nunca sin que nada lo dijera."""
+    pedido = {}
+
+    class Mensajes:
+        async def create(self, **kw):
+            pedido.update(kw)
+            return SimpleNamespace(content=[SimpleNamespace(type="thinking", thinking="")],
+                                   stop_reason="max_tokens")
+
+    import anthropic
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", lambda: SimpleNamespace(messages=Mensajes()))
+    with caplog.at_level("WARNING", logger="src.llm_veto"):
+        assert await llm_veto.veta(_cfg(), "hola", ["commercial_ad"]) == (False, "")
+    assert pedido["max_tokens"] >= 1024
+    assert "max_tokens" in caplog.text
