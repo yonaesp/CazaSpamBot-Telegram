@@ -1,6 +1,6 @@
 # CazaSpamBot — Bot Antispam Telegram
 
-Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~29.700 LOC en `src/`, Podman, **2627 tests**, 29 detectores (un módulo cada uno en `src/detectors/`).
+Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~29.700 LOC en `src/`, Podman, **2656 tests**, 29 detectores (un módulo cada uno en `src/detectors/`).
 
 > **Estado: PRODUCCIÓN.** No es un esqueleto. Cualquier cambio afecta grupos reales con miles de usuarios. **Investiga > Confirma > Actúa.**
 
@@ -131,6 +131,7 @@ Todo el texto que ve el usuario vive en `src/locales/<código>.json` (`es.json` 
 ### Listas negras (`config/blacklist/`)
 
 Tres capas que se acumulan: `*.txt` genéricas versionadas, `<lang>/*.txt` (idioma activo + `BLACKLIST_LANGS`) y `custom/*.txt` (las del admin desde Telegram, gitignored, donde todo se escapa: no se puede colar un regex activo, `custom_terms.py`). Añadir un término desde el panel pasa siempre por la vista previa (`custom_terms.preview_term()`: «oferta» cazaba 3 de cada 4 mensajes de un grupo de informática) (L30).
+- **Editar una lista general (o la de un idioma) pide reiniciar**: al vuelo solo se releen las de `custom/`, y un `docker exec` engaña porque es otro proceso. Un ban correcto también se mira: si la regla que saltó no dice de qué era el spam, falta vocabulario (L83).
 - `compile_alternation` envuelve con `(?<!\w)…(?!\w)`, **nunca `\b`**: con `\b`, ni `$500` ni `500€` casaban y la señal de dinero estuvo muerta en silencio (L31).
 - Monedas que son palabras comunes (`peso`, `real`, `sol`, `libra`, `corona`) solo pegadas a una cifra (hay tests). `500€`, `$500` y `$2000`; español de América («por día», voseo) (L32).
 - `investment_scam` es el molde de un detector de contenido: la señal fuerte es la **discordancia**, no el tema (anclas `_GIVE_BACK_RE` con retorno ≥1.5×, `_SKEPTIC_FLIP_RE` con conector de reversión obligatorio y `_GIVEAWAY_RE` con el canje a ≤160 caracteres, 45 cada una, estructurales y no externalizadas; y `_bono_con_codigo`, 60 y vale por dos señales: código de canje + dinero + «bono/bonus» + casino, cripto o «withdraw» a ≤300 caracteres; sin «reward», «premio» ni «retirar», que en Windows son Microsoft Rewards y el pendrive, hay test) (L68); **ninguna señal decide sola** (`señales_estafa < 2 → none()`), los refuerzos no deciden, y el trozo del ancla no cuenta además como vocabulario (L33). Junto al bono con código, y solo con él, suman 30 la prisa (`investment_urgency.txt`) y 30 la captura de un perfil de red social (`_captura_de_perfil`, ≥3 rasgos de la pantalla); no cuentan como señal. El bono solo da 70 (expulsión) y con una de las dos, 100: el timo real, 130. Medido sobre 963 textos guardados: 0 cambios (L73).
@@ -286,4 +287,4 @@ GitHub guarda solo 14 días: `scripts/traffic_log.py` los acumula en `traffic/hi
 
 Lo nuevo va en su apartado temático de este fichero como invariante de 1-3 líneas (qué no hacer, el número medido, el test que lo fija), nunca al final por fecha. El relato (el caso, la medida, lo que se probó) va a `docs/lecciones.md` como lección nueva, con su línea en el índice, y aquí se cita con `(Ln)`. Un procedimiento de varios pasos que se usa a veces, a una skill en `.claude/skills/`. Las preferencias del admin y el estado del trabajo, a la memoria.
 
-*Actualizado: 2026-12-21 — 29 detectores, 2627 tests, 1.398 claves por idioma.*
+*Actualizado: 2026-12-22 — 29 detectores, 2656 tests, 1.398 claves por idioma.*
