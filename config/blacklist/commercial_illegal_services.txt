@@ -41,3 +41,11 @@ licencias?\s+(?:de\s+por\s+vida|originales?\s+(?:barat|econ[oó]mic))
 # «Servicio garantizado» es lenguaje de anuncio, no de conversación: nadie
 # pide ayuda con Windows garantizando un servicio.
 servicio[\s\S]{0,15}garantizado
+
+# --- Venta de tarjetas robadas (2026-12-22, L83) ---
+# El caso llegó en inglés (ver en/); esto es su traducción. Siempre compuestos: «tarjeta», «reembolso» o «bin» sueltos son
+# una compra que falla o un fichero .bin. Una sola no decide (35 + primer mensaje 15 = 50 < 60).
+tarjetas?\s+(?:premium\s+)?(?:de\s+alta\s+validez|de\s+alta\s+efectividad)
+(?:vendo|vendemos|venta\s+de)\s+tarjetas?\s+(?:clonadas?|robadas?|con\s+cvv)
+filtr(?:o|ado|ar)\s+(?:preciso\s+)?(?:por|de)\s+bins?
+reembols[oa][\s\S]{0,40}tarjetas?\s+(?:inv[aá]lidas?|muertas?)

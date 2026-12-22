@@ -88,6 +88,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L80](#l80) · «Dice primer mensaje pero era su segundo»: las reglas de los tres primeros no sabían cuál era
 - [L81](#l81) · Bienvenidas con plantilla, de temporada y seguidas: lo que cambia cuando duran horas
 - [L82](#l82) · Repaso de los scripts: cada «no he podido» que se contaba como otra cosa
+- [L83](#l83) · Tarjetas robadas: un ban correcto por el motivo equivocado
 
 ---
 
@@ -2346,3 +2347,26 @@ datos), y tres opciones `LLM_*` que se leían y no usaba nadie.
 
 **Lo que se probó.** Los tests nuevos (`test_update_sh.py`, `test_pre_commit.py`, `test_llm_veto.py`) se escribieron primero:
 11 en rojo con el código de antes, todos en verde después.
+
+---
+
+<a id="l83"></a>
+## L83 · Tarjetas robadas: un ban correcto por el motivo equivocado
+
+**El caso** (22-dic-2026, Windows 10). Una cuenta sin foto entra, se verifica en 8 s y al minuto publica «Daily restocks of
+50,000+ high-validity premium cards (75%-95% success rate) […] BIN filtering […] refund for invalid cards» y un @bot. Ban en
+2 s en los 4 grupos, con 130 puntos. El admin pegó el texto: «Claramente si era spam».
+
+**Lo que no se veía.** Los 130 eran de `external_mention_or_link`: una mención y un texto que no es español. El contenido
+puntuaba **0**. La traducción al español daba 0 y el original sin la mención también: el mismo anuncio habría pasado. Las
+listas tenían `carding`, `fullz` y `cvv shop`, que es como lo llama quien lo persigue, no quien lo vende.
+
+**El arreglo.** Tres compuestos en `en/commercial_illegal_services.txt` y cuatro en la genérica: tarjetas de alta validez,
+filtrado por BIN, reembolso de tarjetas inválidas y venta de tarjetas clonadas o con CVV. Una sola no decide (50 de 60); las
+tres del caso dan 85, y 105 con un enlace. «Tarjeta», «reembolso» y «bin» nunca van sueltas: en estos grupos son una compra
+que falla y un fichero `.bin`.
+
+**Medido**: 1.370 textos guardados (recientes, primeros y últimos mensajes, muestras y `moderation_log`); cambia de puntuación
+uno, el del caso. Las listas se releen al cambiar el fichero, así que no hizo falta reiniciar.
+
+**La regla.** Un ban correcto también se mira: si la regla que saltó no dice de qué era el spam, falta cobertura.

@@ -63,3 +63,10 @@ i\s+pay\s+you\b
 redeem\s+codes?
 warranty\s+full|full\s+warranty
 \d{1,2}\s*months?\s*[-–—~]\s*\d{1,2}\s*months?
+
+# --- Venta de tarjetas robadas (2026-12-22, L83) ---
+# Caso real (Windows 10): «Daily restocks of 50,000+ high-validity premium cards (75%-95% success rate) […] precision BIN
+# filtering […] refund for invalid cards». Ninguna señal de contenido casaba: cayó solo por llevar una mención en inglés.
+high[\s-]+valid(?:ity)?\s+(?:premium\s+|credit\s+|debit\s+)*cards?
+bin\s+filter(?:s|ing)?|filter(?:ed|ing)?\s+by\s+bin
+refunds?[\s\S]{0,30}(?:invalid|dead)\s+cards?

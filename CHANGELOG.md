@@ -5,6 +5,11 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
+## Sin publicar · 2026-12-22 · Anuncios de tarjetas robadas
+
+- El bot reconoce la venta de tarjetas robadas por lo que ofrece («tarjetas de alta validez», filtrado por BIN, reembolso de
+  las inválidas), en español y en inglés. Antes solo caía si además mencionaba a alguien o venía en otro idioma.
+
 ## Sin publicar · 2026-12-22 · El actualizador no da por rota una versión que no lo está
 
 - `update.sh`: si no se puede compilar la versión nueva (un corte de red, por ejemplo), el bot sigue con la que tenía y
