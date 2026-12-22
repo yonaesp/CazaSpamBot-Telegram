@@ -2367,6 +2367,8 @@ tres del caso dan 85, y 105 con un enlace. «Tarjeta», «reembolso» y «bin» 
 que falla y un fichero `.bin`.
 
 **Medido**: 1.370 textos guardados (recientes, primeros y últimos mensajes, muestras y `moderation_log`); cambia de puntuación
-uno, el del caso. Las listas se releen al cambiar el fichero, así que no hizo falta reiniciar.
+uno, el del caso. **Editar una lista general pide reiniciar**: la huella que invalida la caché de `load_and_compile` mira solo
+`custom/` (lo que se añade desde Telegram), y el proceso en marcha sigue con el patrón viejo. Un `docker exec` engaña: es otro
+proceso y lee la nueva.
 
 **La regla.** Un ban correcto también se mira: si la regla que saltó no dice de qué era el spam, falta cobertura.

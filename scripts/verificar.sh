@@ -12,7 +12,9 @@ ok() { echo "ok"; }
 mal() { echo "FALLA"; fallo=1; }
 
 paso "ruff (src, tests, scripts)"
-if out=$(.venv/bin/ruff check src/ tests/ scripts/ 2>&1); then ok; else mal; echo "$out" | tail -40; fi
+# De scripts/, solo lo que se publica: ahí hay también herramientas personales fuera de git.
+mapfile -t propios < <(git ls-files 'scripts/*.py')
+if out=$(.venv/bin/ruff check src/ tests/ "${propios[@]}" 2>&1); then ok; else mal; echo "$out" | tail -40; fi
 
 paso "compilación"
 if out=$($PY -m compileall -q src/ 2>&1); then ok; else mal; echo "$out" | tail -20; fi
