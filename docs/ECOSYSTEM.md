@@ -39,9 +39,8 @@ Antes de dar por imposible algo, mirar si el bloqueo es de Telegram o de nuestro
 ## CAS (Combot Anti-Spam)
 
 - **URL**: https://cas.chat · API: https://api.cas.chat
-- ⚠️ **Desde el 22-dic-2026 no contesta**: todo el dominio (`/check`, `/export.csv`, la web) redirige a `combot.org`, que da
-  404. La portada de Combot sigue enlazando a `cas.chat` y su documentación (`docs.combot.org/llms.txt`) no trae otra
-  dirección. Visto el 23-dic (L85).
+- **Corte del 22 al 23-dic-2026** (unas 12 h): todo el dominio (`/check`, `/export.csv`, la web) redirigía a `combot.org`, que daba
+  404. Volvió en la misma dirección. La documentación de Combot (`docs.combot.org/llms.txt`) no habla de CAS (L85).
 - **Endpoints públicos** (solo lectura):
   - `GET /check?user_id=<id>` → `{ok, result: {offenses, time_added, messages?}}`
   - `GET /export.csv` → dump completo (~MB)

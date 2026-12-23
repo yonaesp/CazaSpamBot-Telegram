@@ -90,7 +90,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L82](#l82) · Repaso de los scripts: cada «no he podido» que se contaba como otra cosa
 - [L83](#l83) · Tarjetas robadas: un ban correcto por el motivo equivocado
 - [L84](#l84) · El anuncio en chino que venía dibujado en un sticker
-- [L85](#l85) · CAS se muda y el vigía se calla
+- [L85](#l85) · CAS redirigía a otra web y el vigía se callaba
 
 ---
 
@@ -2406,16 +2406,17 @@ normal pasa de 2» se mira qué es el que más da.
 ---
 
 <a id="l85"></a>
-## L85 · CAS se muda y el vigía se calla
+## L85 · CAS redirigía a otra web y el vigía se callaba
 
 **El caso** (22 y 23-dic-2026). Desde la noche del 22 el log repetía «CAS lookup falló … Expecting value: line 1 column 1». Sonaba
 a caída pasajera y así se apuntó dos veces («falla a ratos»). No lo era: la última respuesta buena es del 22-dic a las 20:53 y
-desde entonces ninguna. `api.cas.chat/check` contesta 302 hacia `combot.org/check`, que da una página 404. Todo el dominio hace lo
-mismo, también `export.csv` y la portada. La clave no tiene que ver: sin ella pasa igual.
+desde entonces ninguna. `api.cas.chat/check` contestaba 302 hacia `combot.org/check`, que da una página 404. Todo el dominio hacía
+lo mismo, también `export.csv` y la portada. La clave no tenía que ver: sin ella pasaba igual, y desde otra red también.
 
 **Lo que se buscó.** La documentación de Combot (`docs.combot.org`, `llms.txt`), su canal de noticias y `api.combot.org/v5`: no
 hay otra dirección. Su portada sigue ofreciendo CAS a bots ajenos con un enlace a `cas.chat`. Parece un fallo suyo, así que la
-dirección no se cambia: adivinarla sería mandar la clave a ciegas.
+dirección no se cambió: adivinarla sería mandar la clave a ciegas. Acertado: a las 09:19 del 23 volvió a contestar donde siempre,
+unas 12 h después. A quien entró en ese rato lo mira el repaso de recién llegados, que consulta las listas durante 7 días.
 
 **Los dos fallos nuestros.**
 1. El bot seguía la redirección, leía una página web como si fuera JSON y apuntaba el error del lector, no lo que pasaba. Ahora

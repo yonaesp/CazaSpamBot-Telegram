@@ -9,8 +9,8 @@ la fecha.
 
 - Si la lista CAS lleva más de un día sin contestar, el bot te lo dice por privado, una vez y sin sonido, con el motivo. Te
   avisa también cuando vuelve. Antes solo quedaba en el log.
-- El log dice qué contesta CAS («redirige a combot.org») en vez de un error de lectura. Desde el 22 de diciembre su API no
-  responde a nadie. El resto del bot funciona igual.
+- El log dice qué contesta CAS («redirige a combot.org») en vez de un error de lectura. Pasó del 22 al 23 de
+  diciembre: su API estuvo unas 12 horas sin responder.
 
 ## Sin publicar · 2026-12-23 · Lee los stickers
 
