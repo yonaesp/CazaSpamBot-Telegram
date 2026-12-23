@@ -26,6 +26,7 @@ def _cfg(**kw):
 
 def _msg():
     m = MagicMock()
+    m.effective_attachment = None   # solo texto: no hay nada que reenviar (L86)
     m.text = "mira esto https://t.me/+algo"
     m.caption = None
     m.chat_id = -100100

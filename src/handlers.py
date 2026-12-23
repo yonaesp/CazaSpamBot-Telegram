@@ -35,6 +35,7 @@ from . import destinos
 from . import orden
 from . import link_reader
 from . import llm_veto
+from . import mensaje_borrado
 from . import admin_report, autoaprendizaje, enlaces, errata_mencion, gentle_warning, greetings, learning, notify_prefs, quips, rule_explain, story_reader, trust as _trust, user_signals, verification
 from .config import Config
 from .db import DB
@@ -215,6 +216,20 @@ def _enlace_al_mensaje(msg, message_id: int | None = None) -> str | None:
                               message_id or getattr(msg, "message_id", None))
 
 
+async def _reenviar_si_no_se_cita(context, db: DB, cfg: Config, msg) -> bool:
+    """Un sticker, una foto o un audio no caben en la cita de un aviso: se reenvía el mensaje
+    encima (pedido del admin, L86). True si se ha reenviado. Nunca lanza `TelegramError`."""
+    if (msg.text or msg.caption) and not getattr(msg, "effective_attachment", None):
+        return False
+    try:
+        await equipo.reenviar(context.bot, db, cfg, msg.chat_id, msg.message_id,
+                              disable_notification=notify_prefs.sin_sonido(db, importante=False))
+        return True
+    except TelegramError as exc:   # ya borrado, o protegido: el aviso sale igual
+        log.info("aviso: no se pudo reenviar msg=%s de chat=%s: %s", msg.message_id, msg.chat_id, exc)
+        return False
+
+
 def _enlaces_tg_de(hits: list[Hit]) -> list[str]:
     """URLs t.me que ya han disparado un hit, para ir a mirar a dónde llevan.
 
@@ -354,10 +369,14 @@ async def _avisar_imagen_dudosa(context, db: DB, cfg: Config, msg, user,
         InlineKeyboardButton(t("hdl.btn.tn_warn"), callback_data=f"tnote:warn:{base}"),
         InlineKeyboardButton(t("hdl.btn.tn_ban"), callback_data=f"tnote:ban:{base}"),
     ], [notify_prefs.mute_button("ocr_review")]])
+    await _reenviar_si_no_se_cita(context, db, cfg, msg)
     try:
-        await equipo.enviar(context.bot, db, cfg, msg.chat_id, text=info, parse_mode="HTML",
-                            reply_markup=kb, disable_web_page_preview=True,
-                            disable_notification=notify_prefs.sin_sonido(db, importante=False))
+        enviado = await equipo.enviar(
+            context.bot, db, cfg, msg.chat_id, text=info, parse_mode="HTML",
+            reply_markup=kb, disable_web_page_preview=True,
+            disable_notification=notify_prefs.sin_sonido(db, importante=False))
+        await mensaje_borrado.apuntar(context.bot, db, enviado, msg.chat_id, msg.message_id,
+                                      _url_ocr, info, kb)
         log.info("OCR: aviso de imagen dudosa user=%s (%s, %d pts)", user.id, motivo, puntos)
     except TelegramError as exc:
         log.warning("OCR: no se pudo avisar de la imagen dudosa: %s", exc)
@@ -3276,7 +3295,8 @@ async def _send_trust_notice(
     for k, visto in list(cache.items()):
         if ahora - visto > _AVISO_TRUST_CADA_S * 4:
             del cache[k]
-    texto = msg.text or msg.caption or t("hdl.no_text")
+    reenviado = await _reenviar_si_no_se_cita(context, db, cfg, msg)
+    texto = msg.text or msg.caption or t("hdl.no_text_arriba" if reenviado else "hdl.no_text")
     # El enlace va al MENSAJE, no al perfil, y esto es un privado al admin: la
     # regla de «sin enlaces clicables» es para lo que se publica en el grupo.
     url = _enlace_al_mensaje(msg)
@@ -3319,6 +3339,7 @@ async def _send_trust_notice(
     except TelegramError as exc:
         log.warning("trust notice DM fallo: %s", exc)
         return None
+    await mensaje_borrado.apuntar(context.bot, db, enviado, msg.chat_id, msg.message_id, url, info, kb)
     return getattr(enviado, "message_id", None)
 
 
@@ -3498,7 +3519,8 @@ async def _send_review_request(
             db.add_gentle_warning(chat_id, msg_id, public.message_id, user_id)
         except Exception as exc:  # noqa: BLE001
             log.debug("no se pudo registrar el aviso de revisión: %s", exc)
-    text = msg.text or msg.caption or "(sin texto)"
+    reenviado = await _reenviar_si_no_se_cita(context, db, cfg, msg)
+    text = msg.text or msg.caption or t("hdl.no_text_arriba" if reenviado else "hdl.no_text")
     name = (user.first_name or "user")[:40]
     _url_rev = _enlace_al_mensaje(msg)
     info = t(
@@ -3521,7 +3543,7 @@ async def _send_review_request(
         InlineKeyboardButton(t("hdl.btn.spam"), callback_data=f"prev:spam:{chat_id}:{user_id}:{msg_id}:{public_msg_id}"),
     ]])
     try:
-        await equipo.enviar(
+        enviado = await equipo.enviar(
             context.bot, db, cfg, chat_id, text=info, parse_mode="HTML",
             reply_markup=kb,
             disable_web_page_preview=True,
@@ -3529,6 +3551,8 @@ async def _send_review_request(
         )
     except TelegramError as exc:
         log.warning("review DM admin fallo: %s", exc)
+        return
+    await mensaje_borrado.apuntar(context.bot, db, enviado, chat_id, msg_id, _url_rev, info, kb)
 
 
 def _ensenar(db: DB, cfg: Config, chat_id: int, user_id: int, text: str, label: str) -> None:

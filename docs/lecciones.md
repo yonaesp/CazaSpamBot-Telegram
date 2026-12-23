@@ -91,6 +91,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L83](#l83) · Tarjetas robadas: un ban correcto por el motivo equivocado
 - [L84](#l84) · El anuncio en chino que venía dibujado en un sticker
 - [L85](#l85) · CAS redirigía a otra web y el vigía se callaba
+- [L86](#l86) · «Ir al mensaje» llevaba a un mensaje borrado, y el sticker no se veía
 
 ---
 
@@ -2428,3 +2429,30 @@ unas 12 h después. A quien entró en ese rato lo mira el repaso de recién lleg
 **La regla.** «No se sabe» puede callarse un rato, no para siempre: todo silencio de un vigilante lleva fecha de caducidad. Y un
 error de lectura no es un diagnóstico: antes de escribir «falla a ratos» se mira qué contesta el servicio y cuándo fue la última vez
 que contestó bien. Tests: `tests/test_cas_clave.py`.
+
+---
+
+<a id="l86"></a>
+## L86 · «Ir al mensaje» llevaba a un mensaje borrado, y el sticker no se veía
+
+**El caso** (23-dic-2026, Domótica). El aviso «Algo que he dejado pasar» del sticker en chino (L84) decía «Mensaje: (sin texto)». Para
+saber qué era había que ir al grupo, y el mensaje ya no estaba. El admin: «Como el bot sabe cuando se borra un mensaje, podríamos
+poner que el botón de ir al mensaje se actualice […] y si ha publicado algo que no se puede citar entonces lo reenviamos».
+
+**El arreglo.**
+1. `mensaje_borrado.py`: los cuatro avisos con enlace (confianza, imagen dudosa, revisión y @admin) se apuntan en `avisos_enlace` con su
+   texto y sus botones. Cuando la cuenta secundaria ve el borrado, la línea del enlace pasa a «🗑️ Mensaje ya borrado», en el del dueño y en
+   las copias del equipo.
+2. `_reenviar_si_no_se_cita`: sin texto, o con un adjunto aunque lleve pie, el mensaje se reenvía encima del aviso, callado y en su propio
+   `try` (L55). Si no se puede, el aviso sale igual.
+
+**Por qué se guarda el aviso entero.** La Bot API no deja leer un mensaje ya mandado, y editarlo sin pasar `reply_markup` le quita los
+botones. Quien edita uno de esos avisos tiene que dejar guardado cómo queda (`cambiado`): si no, el borrado, que llega después, repone lo
+viejo. Pasaba con «Banear», que borra el mensaje y luego firma: el borrado llega en medio. Con la decisión a medias no se toca, y la firma
+pone lo que falta.
+
+**Lo que salió de paso.** Silenciar un tipo de aviso desde su botón quitaba todos los botones, también «Banear»: ahora solo el suyo. Y otro
+bot puede borrar el mensaje antes de que salga el aviso; ese borrado no se repite, así que se recuerdan los 1.000 últimos.
+
+**Los límites.** Sin cuenta secundaria no se sabe nada de los borrados. Los avisos de antes del cambio no se tocan. Se guardan 7 días.
+Tests: `tests/test_mensaje_borrado_l86.py`.

@@ -412,9 +412,13 @@ async def test_el_aviso_va_solo_por_privado_y_no_actua(monkeypatch):
     from types import SimpleNamespace as NS
     from src import handlers
 
-    enviados = []
+    enviados, reenviados = [], []
 
     class _Bot:
+        async def forward_message(self, chat_id, **kw):   # la imagen, encima del aviso (L86)
+            reenviados.append(chat_id)
+            return NS(message_id=1)
+
         async def send_message(self, chat_id, text, **kw):
             enviados.append((chat_id, text))
             return NS(message_id=1)
@@ -425,7 +429,7 @@ async def test_el_aviso_va_solo_por_privado_y_no_actua(monkeypatch):
         ctx, _DBTrust(), _cfg_min(), _msg_min(), NS(id=5, first_name="Ana"),
         "texto del cartel", 60, "motivo de prueba")
     assert len(enviados) == 1
-    assert enviados[0][0] == 7, "solo al privado del admin"
+    assert enviados[0][0] == 7 and reenviados == [7], "solo al privado del admin"
     assert "texto del cartel" in enviados[0][1]
 
 
@@ -434,9 +438,13 @@ async def test_no_se_repite_el_aviso_de_la_misma_persona(monkeypatch):
     from types import SimpleNamespace as NS
     from src import handlers
 
-    enviados = []
+    enviados, reenviados = [], []
 
     class _Bot:
+        async def forward_message(self, chat_id, **kw):   # la imagen, encima del aviso (L86)
+            reenviados.append(chat_id)
+            return NS(message_id=1)
+
         async def send_message(self, chat_id, text, **kw):
             enviados.append(text)
             return NS(message_id=1)
@@ -447,7 +455,7 @@ async def test_no_se_repite_el_aviso_de_la_misma_persona(monkeypatch):
         await handlers._avisar_imagen_dudosa(
             ctx, _DBTrust(), _cfg_min(), _msg_min(), NS(id=5, first_name="Ana"),
             "t", 60, "m")
-    assert len(enviados) == 1
+    assert len(enviados) == 1 and len(reenviados) == 1
 
 
 @pytest.mark.asyncio

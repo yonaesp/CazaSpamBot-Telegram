@@ -138,6 +138,7 @@ async def cleanup_nightly_job(context: ContextTypes.DEFAULT_TYPE) -> None:
         # Avisos repartidos y sus firmas > 7 días: lo mismo, nadie va a decidir ya.
         n = c.execute("DELETE FROM avisos_copias WHERE ts < ?", (now - 7 * 86400,)).rowcount
         n += c.execute("DELETE FROM avisos_decididos WHERE ts < ?", (now - 7 * 86400,)).rowcount
+        n += c.execute("DELETE FROM avisos_enlace WHERE ts < ?", (now - 7 * 86400,)).rowcount
         stats["avisos_equipo"] = n
 
         # pending_verifications verificadas hace >7 días

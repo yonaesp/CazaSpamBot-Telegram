@@ -435,7 +435,7 @@ ENVIOS_DEL_EQUIPO = {
     ("handlers.py", "_avisar_imagen_dudosa"), ("handlers.py", "_antiflood_apply"),
     ("handlers.py", "_apply_action"), ("handlers.py", "_robada_por_imagen"),
     ("handlers.py", "_bot_añadido"), ("handlers.py", "_moderate_channel_message"),
-    ("handlers.py", "_moderate_via_bot_message"),
+    ("handlers.py", "_moderate_via_bot_message"), ("handlers.py", "_reenviar_si_no_se_cita"),
     ("verification.py", "_send_suspicious_review"), ("verification.py", "avisar_han_mudo"),
     ("admin_report.py", "handle_admin_mention"), ("antiraid.py", "avisar"),
     ("barrido_bios.py", "_avisar"), ("cuenta_robada.py", "_avisar_admins"),

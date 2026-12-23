@@ -13,7 +13,7 @@ from telegram.ext import ContextTypes
 
 from telegram.error import TelegramError
 
-from . import chat_picker, learning, notify_prefs, permissions, quips, settings_sync, trust as _trust
+from . import chat_picker, learning, mensaje_borrado, notify_prefs, permissions, quips, settings_sync, trust as _trust
 from .config import Config
 from .db import DB
 from .federation import ban_en_un_grupo, federate_ban, no_era_spam, unfederate_ban
@@ -1300,8 +1300,10 @@ async def on_notifpref_callback(update: Update, context: ContextTypes.DEFAULT_TY
     if action == "off":  # botón "silenciar" junto al aviso
         db.set_pref(f"notify_{key}", False)
         await q.answer(t("alerts.muted_toast"))
+        quedan = notify_prefs.sin_silenciar(getattr(q.message, "reply_markup", None))
+        mensaje_borrado.sin_silenciar(db, q.message, quedan)
         try:
-            await q.edit_message_reply_markup(reply_markup=None)
+            await q.edit_message_reply_markup(reply_markup=quedan)
         except TelegramError:
             pass
         return

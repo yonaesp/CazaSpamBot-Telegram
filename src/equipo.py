@@ -43,7 +43,7 @@ import time
 from telegram import InlineKeyboardMarkup
 from telegram.error import BadRequest, Forbidden, TelegramError
 
-from . import fechas
+from . import fechas, mensaje_borrado
 from .i18n import t
 
 log = logging.getLogger(__name__)
@@ -420,7 +420,8 @@ async def reclamar(context, q) -> bool:
         return True
     await q.answer(t("eq.ya_decidido", quien=previa["nombre"] or previa["por"]), show_alert=True)
     if previa["texto"]:
-        await _editar(context.bot, *ids, _base(msg) + previa["texto"], _es_foto(msg))
+        base = mensaje_borrado.al_dia(db, (pchat, pmsg), _base(msg))
+        await _editar(context.bot, *ids, base + previa["texto"], _es_foto(msg))
     else:
         await _quitar_botones(context.bot, *ids)
     return False
@@ -490,15 +491,19 @@ async def firmar(context, q, resultado: str = "", *, queda=None) -> None:
     except Exception as exc:  # noqa: BLE001 — firmar nunca deshace una decisión ya hecha
         log.debug("equipo: no se pudo guardar la firma de %s: %s", pmsg, exc)
     todos = db.copias_de_aviso(pchat, pmsg) or [ids]
-    nuevo = _base(msg) + cola
+    base = mensaje_borrado.al_dia(db, (pchat, pmsg), _base(msg))
+    nuevo = base + cola
     limite = 1024 if foto else 4096
+    # Sin esperas desde la firma: si el mensaje se borra ahora, se edita ya con ella (L86).
+    cabe = len(nuevo) <= limite
+    mensaje_borrado.cambiado(db, (pchat, pmsg), nuevo if cabe else base, queda if cabe else None)
     for chat_id, message_id in todos:
         try:
             db.olvidar_revision(chat_id, message_id)   # decidido: un ban posterior no lo reabre
         except Exception:  # noqa: BLE001
             pass
         botones = queda if chat_id == pchat else sin_botones_del_dueño(queda)
-        if len(nuevo) <= limite and await _editar(bot, chat_id, message_id, nuevo, foto, botones):
+        if cabe and await _editar(bot, chat_id, message_id, nuevo, foto, botones):
             continue
         await _quitar_botones(bot, chat_id, message_id)
         try:
@@ -513,6 +518,8 @@ async def editar_todos(bot, db, chat_id: int, message_id: int, texto: str, *,
     """Edita un aviso y sus copias con el mismo texto y sin botones (correcciones, cierres)."""
     pchat, pmsg = db.principal_de_aviso(chat_id, message_id) or (chat_id, message_id)
     todos = db.copias_de_aviso(pchat, pmsg) or [(chat_id, message_id)]
+    texto = mensaje_borrado.al_dia(db, (pchat, pmsg), texto)
+    mensaje_borrado.cambiado(db, (pchat, pmsg), texto)
     hechos = 0
     for c, m in todos:
         if await _editar(bot, c, m, texto, foto):

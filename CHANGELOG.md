@@ -5,6 +5,13 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
+## Sin publicar · 2026-12-23 · Los avisos dicen si el mensaje ya no está
+
+- Los avisos por privado con «Ir al mensaje» se actualizan: si alguien borra el mensaje, ponen «🗑️ Mensaje ya borrado». Los
+  botones siguen. Hace falta la cuenta secundaria, que es quien ve los borrados.
+- Si el mensaje es un sticker, una foto, un vídeo o un audio, el bot te lo reenvía encima del aviso. Antes solo ponía «(sin texto)».
+- «🔕 Silenciar» quita solo su botón. Antes quitaba también los de decidir sobre ese aviso.
+
 ## Sin publicar · 2026-12-23 · Avisa si CAS deja de contestar
 
 - Si la lista CAS lleva más de un día sin contestar, el bot te lo dice por privado, una vez y sin sonido, con el motivo. Te

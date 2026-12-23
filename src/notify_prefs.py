@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from contextvars import ContextVar
 
-from telegram import InlineKeyboardButton
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from .i18n import t
 
@@ -43,6 +43,16 @@ def is_enabled(db, key: str, default: bool) -> bool:
 def mute_button(key: str) -> InlineKeyboardButton:
     """Botón '🔕 Silenciar' para adjuntar al aviso del tipo `key`."""
     return InlineKeyboardButton(t("notify.mute_button"), callback_data=f"npref:off:{key}")
+
+
+def sin_silenciar(botones) -> InlineKeyboardMarkup | None:
+    """El teclado de un aviso sin su botón de silenciar: lo demás aún se puede decidir (L86)."""
+    if not isinstance(botones, InlineKeyboardMarkup):
+        return None
+    filas = [[b for b in fila if not str(b.callback_data or "").startswith("npref:off:")]
+             for fila in botones.inline_keyboard]
+    filas = [f for f in filas if f]
+    return InlineKeyboardMarkup(filas) if filas else None
 
 
 def default_for(key: str, cfg=None) -> bool:

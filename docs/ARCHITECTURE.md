@@ -29,7 +29,7 @@ cuando solo queda el código. No hace falta leerlo entero, salta a lo que toques
 
 Bot de moderación antispam para Telegram, multi-grupo y federado, en producción 24/7.
 
-- **30.729 líneas** en `src/` (101 módulos), **28.187** en `tests/` (174 ficheros, 2677 tests).
+- **31.017 líneas** en `src/` (102 módulos), **28.596** en `tests/` (175 ficheros, 2694 tests).
 - **29 detectores**, tres capas de listas negras, clasificador propio, panel de ajustes
   por chat, i18n con autodescubrimiento de idiomas.
 - Un solo proceso Python, una sola base SQLite, un contenedor Docker.
@@ -144,6 +144,7 @@ cualquier excepción. Ninguna función decorativa puede impedir una acción de m
 | `notifier.py` | Aviso al admin, opcionalmente vía un segundo bot |
 | `reporter.py` | Cola async + worker Telethon para reportes oficiales a Telegram |
 | `telethon_bridge.py` | Listener `MessageDeleted` para borrar avisos en cascada |
+| `mensaje_borrado.py` | Pone «Mensaje ya borrado» en los avisos por privado que enlazan a un mensaje borrado (L86) |
 | `admin.py` | Comandos de admin (1238 líneas) |
 | `warns_mod.py`, `topweekly.py`, `group_clean.py`, `admin_report.py`, `gentle_warning.py`, `greetings.py`, `maintenance.py`, `scan_cmd.py`, `lang_cmd.py`, `permissions.py` | Funciones acotadas, ver docstring de cada uno |
 
@@ -912,7 +913,7 @@ capturaba como error genérico y **el ban se perdía en silencio, sin reintento*
 
 ## 13. Tests
 
-**2677 tests en unos 40 segundos**, sin red ni base real. Cada detector tiene sus casos positivos y
+**2694 tests en unos 40 segundos**, sin red ni base real. Cada detector tiene sus casos positivos y
 negativos, con foco en los negativos: un falso positivo es peor que un falso negativo.
 
 Aparte de los tests de lógica, hay **tests meta que protegen invariantes del proyecto**. Cada uno

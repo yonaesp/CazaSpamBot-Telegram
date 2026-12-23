@@ -29,7 +29,7 @@ from telegram import Message
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
-from . import borrado_diferido, enlaces, equipo, notify_prefs, temas
+from . import borrado_diferido, enlaces, equipo, mensaje_borrado, notify_prefs, temas
 from .db import DB
 from .i18n import t, variant_keys
 
@@ -177,12 +177,15 @@ async def handle_admin_mention(
         author_id=reported_user_id or "?",
     )
     try:
-        await equipo.enviar(
+        enviado = await equipo.enviar(
             context.bot, db, cfg, msg.chat_id, text=ctx_text, parse_mode="HTML",
             disable_notification=notify_prefs.sin_sonido(db, importante=True),
         )
     except TelegramError as exc:
         log.warning("admin_report: el aviso al privado falló: %s", exc)
+        return
+    await mensaje_borrado.apuntar(context.bot, db, enviado, msg.chat_id,
+                                  reported_msg_id or msg.message_id, _url_rep, ctx_text)
 
 
 async def _anterior_del_tema(context: ContextTypes.DEFAULT_TYPE, msg: Message) -> tuple[int | None, int | None]:

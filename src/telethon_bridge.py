@@ -17,7 +17,7 @@ from typing import Any
 from telegram import Bot
 from telegram.error import TelegramError
 
-from . import enlaces
+from . import enlaces, mensaje_borrado
 from .db import DB
 from .i18n import t
 
@@ -70,6 +70,12 @@ def attach(client, bot: Bot, db: DB, context=None) -> None:
                 return
             full_chat_id = _marked_chat_id(chat_id)
             from . import admin_report as ar_mod
+            # Los avisos por privado que enlazan a esos mensajes (L86). Va lo primero: lo
+            # de abajo puede esperar 15 s al registro de administración.
+            try:
+                await mensaje_borrado.al_borrar(bot, db, full_chat_id, list(event.deleted_ids))
+            except Exception as exc:  # noqa: BLE001
+                log.warning("mensaje_borrado exc chat=%s: %s", full_chat_id, exc)
             for msg_id in event.deleted_ids:
                 # 1) Cascade gentle_warnings (bot avisó a user, user borra → borrar aviso)
                 bot_msg = db.pop_gentle_warning_by_user_msg(full_chat_id, msg_id)

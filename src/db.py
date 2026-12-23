@@ -296,6 +296,22 @@ CREATE TABLE IF NOT EXISTS avisos_decididos (
     PRIMARY KEY (chat_id, message_id)
 );
 
+-- Avisos que enlazan a un mensaje del grupo (L86): lo que dicen y sus botones, para poder
+-- editarlos cuando ese mensaje se borra. `aviso_*` es el principal (ver avisos_copias).
+CREATE TABLE IF NOT EXISTS avisos_enlace (
+    aviso_chat  INTEGER NOT NULL,
+    aviso_msg   INTEGER NOT NULL,
+    chat_id     INTEGER NOT NULL,
+    user_msg_id INTEGER NOT NULL,
+    url         TEXT NOT NULL,
+    texto       TEXT NOT NULL,
+    botones     TEXT,
+    borrado     INTEGER NOT NULL DEFAULT 0,
+    ts          REAL NOT NULL,
+    PRIMARY KEY (aviso_chat, aviso_msg)
+);
+CREATE INDEX IF NOT EXISTS idx_avisos_enlace_msg ON avisos_enlace(chat_id, user_msg_id);
+
 CREATE TABLE IF NOT EXISTS weekly_msg_log (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     chat_id     INTEGER NOT NULL,
@@ -1900,6 +1916,49 @@ class DB:
         with self._cur() as c:
             c.execute("UPDATE avisos_decididos SET texto=? WHERE chat_id=? AND message_id=?",
                       (texto, chat_id, message_id))
+
+    def decision_a_medias(self, chat_id: int, message_id: int) -> bool:
+        """¿Alguien ha pulsado un botón de ese aviso y aún no está firmado?"""
+        with self._cur() as c:
+            return c.execute("SELECT 1 FROM avisos_decididos WHERE chat_id=? AND message_id=? "
+                             "AND texto IS NULL", (chat_id, message_id)).fetchone() is not None
+
+    # ------------- avisos que enlazan a un mensaje (L86) -------------
+
+    def apuntar_enlace(self, aviso_chat: int, aviso_msg: int, chat_id: int, user_msg_id: int,
+                       url: str, texto: str, botones: str | None) -> None:
+        with self._cur() as c:
+            c.execute("INSERT OR REPLACE INTO avisos_enlace (aviso_chat, aviso_msg, chat_id, "
+                      "user_msg_id, url, texto, botones, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                      (aviso_chat, aviso_msg, chat_id, user_msg_id, url, texto, botones, time.time()))
+
+    def enlace_de_aviso(self, aviso_chat: int, aviso_msg: int) -> sqlite3.Row | None:
+        with self._cur() as c:
+            return c.execute("SELECT * FROM avisos_enlace WHERE aviso_chat=? AND aviso_msg=?",
+                             (aviso_chat, aviso_msg)).fetchone()
+
+    def enlaces_a_mensajes(self, chat_id: int, message_ids: list[int]) -> list[sqlite3.Row]:
+        """Avisos que enlazan a alguno de esos mensajes y aún no dicen que se borró."""
+        filas: list[sqlite3.Row] = []
+        with self._cur() as c:
+            for i in range(0, len(message_ids), 500):
+                tanda = message_ids[i:i + 500]
+                filas += c.execute(
+                    "SELECT * FROM avisos_enlace WHERE chat_id=? AND borrado=0 AND user_msg_id IN "
+                    f"({','.join('?' * len(tanda))})", (chat_id, *tanda)).fetchall()
+        return filas
+
+    def marcar_enlace_borrado(self, aviso_chat: int, aviso_msg: int) -> None:
+        with self._cur() as c:
+            c.execute("UPDATE avisos_enlace SET borrado=1 WHERE aviso_chat=? AND aviso_msg=?",
+                      (aviso_chat, aviso_msg))
+
+    def cambiar_enlace(self, aviso_chat: int, aviso_msg: int, texto: str | None,
+                       botones: str | None) -> None:
+        """El aviso se ha editado: `texto` None deja el que había; `botones` None, sin botones."""
+        with self._cur() as c:
+            c.execute("UPDATE avisos_enlace SET texto=COALESCE(?, texto), botones=? "
+                      "WHERE aviso_chat=? AND aviso_msg=?", (texto, botones, aviso_chat, aviso_msg))
 
     def errata_pendiente(self, chat_id: int, user_msg_id: int) -> tuple[int, list] | None:
         """(bot_msg_id, [[escrito, sugerido], …]) si ese mensaje tiene una sugerencia viva."""

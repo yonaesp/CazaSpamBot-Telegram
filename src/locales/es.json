@@ -1068,6 +1068,8 @@
   "hdl.tn.foot_trusted": "<i>No he hecho nada: su historial le avala. Pero una cuenta de confianza puede estar robada, o su dueño puede haber compartido esto sin mirarlo. Tú decides.</i>",
   "hdl.tn.foot_no_evidence": "<i>No he hecho nada: saltó una señal, pero sin nada que la respalde no basta para castigar. Tú decides.</i>",
   "hdl.enlace_al_msg": "\n🔗 <a href=\"{url}\">Ir al mensaje</a>",
+  "hdl.msg_borrado": "🗑️ <i>Mensaje ya borrado</i>",
+  "hdl.no_text_arriba": "(sin texto: te lo reenvío aquí encima)",
   "hdl.trust_notice_dm": "{cabecera}\n\n<b>Usuario:</b> {name} (id: {uid})\n<b>Confianza:</b> {trust}\n<b>Grupo:</b> {chat}{enlace}\n\n<b>Habría saltado:</b> {rules} → <b>{action}</b>\n<b>Motivo:</b> {reason}\n\n<b>Mensaje:</b>\n<blockquote expandable>{text}</blockquote>\n\n{pie}",
   "hdl.btn.tn_nothing": "👌 Nada",
   "hdl.btn.tn_warn": "⚠️ Avisar",
