@@ -578,6 +578,12 @@ def _foto(fid: str) -> dict:
                        "file_size": 90000}]}
 
 
+def _sticker(fid: str) -> dict:
+    IMAGENES[fid] = b"imagen"
+    return {"sticker": {"file_id": fid, "file_unique_id": fid, "width": 512, "height": 504, "type": "regular",
+                        "is_animated": False, "is_video": False, "file_size": 40230, "set_name": "paquete"}}
+
+
 async def escenas_imagen(s: Sim, cid: int) -> None:
     """El timo del casino en una foto, la que no dio tiempo a leer (L73) y la que
     publica la cuenta robada de un veterano (L74).
@@ -588,6 +594,7 @@ async def escenas_imagen(s: Sim, cid: int) -> None:
     """
     from src import handlers, ocr
     real = (ocr.leer_con_estado, ocr._disponible, s.app.application.create_task)
+    real_sticker = ocr.leer_sticker
     lee: dict[str, str] = {}        # file_id → lo que da la lectura enderezada
     cargada = [False]               # con la máquina cargada, en la ruta no da tiempo
     sin_leer: set[str] = set()      # y estas, ni después
@@ -654,6 +661,19 @@ async def escenas_imagen(s: Sim, cid: int) -> None:
         _u, (accion, detalle), _ = await manda(73, "Callado", "ilegible", "")
         _comprueba(s, "y si tampoco se puede leer después, no actúa y lo dice por privado",
                    accion is None and "no he podido leer" in al_admin(antes).lower())
+
+        print("\n== Un sticker como primer mensaje (L84) ==")
+        cargada[0] = False
+        for i, nombre, chino, espera in ((184, "Madison", "足球红单百家乐稳台进群免费领", "ban"), (185, "Marta", "击", None)):
+            async def leer_sticker(datos, chino=chino):
+                return chino, False
+            ocr.leer_sticker = leer_sticker
+            u, t0 = _nuevo(i, nombre), RELOJ[0]
+            ultima[0] = f"sticker{i}"
+            await s.escribe(cid, u, _sticker(f"sticker{i}"))
+            accion, detalle = s.accion(cid, u["id"], t0)
+            _comprueba(s, f"{'con un anuncio en chino' if espera else 'un dibujo cualquiera'} → "
+                          f"{accion or 'nada'} [{detalle}]", accion == espera)
 
         # La foto mandada a los 9 s de entrar (L79): decide lo que dice, no la prisa.
         print("\n== Entra y a los 9 segundos manda una foto (L79) ==")
@@ -737,6 +757,7 @@ async def escenas_imagen(s: Sim, cid: int) -> None:
                    accion is None and topes == [])
     finally:
         ocr.leer_con_estado, ocr._disponible, s.app.application.create_task = real
+        ocr.leer_sticker = real_sticker
         IMAGENES.clear()
 
 

@@ -89,6 +89,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L81](#l81) · Bienvenidas con plantilla, de temporada y seguidas: lo que cambia cuando duran horas
 - [L82](#l82) · Repaso de los scripts: cada «no he podido» que se contaba como otra cosa
 - [L83](#l83) · Tarjetas robadas: un ban correcto por el motivo equivocado
+- [L84](#l84) · El anuncio en chino que venía dibujado en un sticker
 
 ---
 
@@ -2372,3 +2373,31 @@ uno, el del caso. **Editar una lista general pide reiniciar**: la huella que inv
 proceso y lee la nueva.
 
 **La regla.** Un ban correcto también se mira: si la regla que saltó no dice de qué era el spam, falta cobertura.
+
+---
+
+<a id="l84"></a>
+## L84 · El anuncio en chino que venía dibujado en un sticker
+
+**El caso** (23-dic-2026, Domótica, 07:28). Una cuenta sin foto, bio ni @ entra, pulsa el botón y horas después manda un
+sticker: «足球红单 百家乐稳台 进群免费领红包» (pronósticos de fútbol, bacará, entra al grupo y llévate un sobre de dinero). El bot
+dio 90 y lo perdonó (`noop_solo_forma`): un adjunto solo, de un perfil normal, no castiga (L64). El OCR solo miraba fotos y
+documentos. El admin: «no puedes transcribir los stickers? Es chino si es spam».
+
+**Lo que no vale.** El título del paquete («加.入.足.球.群👉 @zuqiu200») parecía la señal gratis. Medido en 18.000 mensajes de tres
+grupos: de 50 paquetes que usa la gente, unos 20 llevan un @ ajeno en el título y 5 están en ruso, persa o coreano. Tampoco vale
+contar letras chinas a secas: el modelo chino las «ve» en 65 de 98 stickers normales, hasta 6 en uno.
+
+**El arreglo.** `ocr.leer_sticker`: el sticker sobre fondo blanco, en grises y a mitad de tamaño, con `chi_sim`, y solo las
+palabras con confianza ≥70. El anuncio da 19 letras; los 98 normales, 2 como mucho. Con 8 o más (`STICKER_MIN_LETRAS`) en un
+grupo que no permite ese alfabeto, `non_allowed_script`: lo mismo que si lo hubiera escrito. Si no, se lee como cualquier
+imagen (español e inglés). Cuesta 0,5 s.
+
+**Los límites.** Solo chino: el modelo ruso leería «COCHE» en cirílico y eso no está medido. Los animados y de vídeo (31 de 86)
+no se leen, ni una letra suelta gigante (el resto de ese paquete). Las fotos no pasan por el chino: la etiqueta de un aparato es
+una foto normal en un grupo de domótica. Un sticker leído y mandado a los 5-30 s de entrar sigue siendo ban (L79): la primera
+versión lo perdonaba y lo cazó su test.
+
+**La medida estaba sucia.** La primera contaba 104 normales y uno daba 19: era el mismo anuncio, que la cuenta mandó otra vez a
+las 07:39, más cinco stickers de su paquete. El 19 salía ya en la primera tabla y se leyó por alto. Antes de decir «ningún
+normal pasa de 2» se mira qué es el que más da.

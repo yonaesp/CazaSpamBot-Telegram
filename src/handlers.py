@@ -447,6 +447,34 @@ def _juzgar_texto_de_imagen(db: DB, cfg: Config, msg, texto: str,
             for h in hits]
 
 
+# Letras seguras que hacen falta para decir que un sticker está escrito en chino. Medido el
+# 23-dic-2026: el anuncio da 19; 98 stickers normales de los grupos, 2 como mucho (L84).
+STICKER_MIN_LETRAS = 8
+
+
+def _sticker_fijo(msg):
+    """El sticker del mensaje si es una imagen fija; los animados y de vídeo no se leen."""
+    if getattr(msg, "photo", None) or getattr(msg, "document", None):
+        return None
+    s = getattr(msg, "sticker", None)
+    fijo = getattr(s, "is_animated", None) is False and getattr(s, "is_video", None) is False
+    return s if fijo else None
+
+
+def _sticker_en_otro_alfabeto(db: DB, cfg: Config, msg, texto: str, primero: bool,
+                              n_mensaje: int) -> Hit | None:
+    """Un anuncio en chino dibujado en un sticker vale lo mismo que escrito (L84)."""
+    if script_det.script_distribution(texto).get("han", 0) < STICKER_MIN_LETRAS:
+        return None
+    hit = script_det.check(texto, is_first_msgs=primero,
+                           allowed_scripts=_chat_allowed_scripts(db, msg.chat_id, cfg),
+                           threshold=cfg.non_latin_ratio_threshold, n_mensaje=n_mensaje)
+    if not hit:
+        return None
+    return dataclasses.replace(hit, payload={**(hit.payload or {}), "de_imagen": True,
+                                             "texto_imagen": texto[:600]})
+
+
 async def _leer_y_juzgar(db: DB, cfg: Config, msg, user, datos: bytes,
                          tope: float | None = None,
                          primero: bool = True, n_mensaje: int = 1) -> tuple[str, list[Hit], bool]:
@@ -455,6 +483,12 @@ async def _leer_y_juzgar(db: DB, cfg: Config, msg, user, datos: bytes,
     `agotada` = Tesseract no acabó a tiempo y no hay hits: no se sabe qué pone.
     """
     from . import ocr
+    if _sticker_fijo(msg):
+        chino, agotada = await ocr.leer_sticker(datos)
+        hit = _sticker_en_otro_alfabeto(db, cfg, msg, chino, primero, n_mensaje)
+        if hit or agotada:
+            return chino, [hit] if hit else [], agotada
+        datos = await ocr.aplanar(datos)
     texto, agotada = await ocr.leer_con_estado(datos, tope=tope)
     if texto:
         log.info("OCR: user=%s imagen con texto (%d caracteres)", user.id, len(texto))
@@ -634,12 +668,13 @@ async def _hits_de_la_imagen(context, db: DB, cfg: Config, msg, user,
     ya = _IMAGENES_LEIDAS.get(clave)
     if ya is not None and time.time() - ya[0] < 300:
         return list(ya[1])
-    foto = msg.photo[-1] if msg.photo else msg.document
+    sticker = _sticker_fijo(msg)
+    foto = msg.photo[-1] if msg.photo else (msg.document or sticker)
     if foto is None:
         return []
     # Un `document` puede ser CUALQUIER cosa: un ZIP, un PDF, un instalador. Se
     # mira el tipo declarado antes de bajar nada; Tesseract no va a leer un ZIP.
-    if not msg.photo and not (getattr(foto, "mime_type", None) or "").startswith("image/"):
+    if not msg.photo and not sticker and not (getattr(foto, "mime_type", None) or "").startswith("image/"):
         return []
     # Y el tamaño ANTES de descargar, no después. `ocr.leer` descarta lo que pasa
     # de MAX_BYTES, pero para entonces ya se han bajado: la Bot API deja hasta
@@ -680,7 +715,8 @@ async def _hits_de_la_imagen(context, db: DB, cfg: Config, msg, user,
     # Si con esto ya se va a actuar, no hay nada que consultar: el aviso es para
     # lo que el bot NO puede resolver solo.
     puntos = sum(h.score for h in reales)
-    if avisar and puntos < cfg.mute_score:
+    # Un sticker con letras es lo normal: por él solo no se avisa.
+    if avisar and not sticker and puntos < cfg.mute_score:
         motivo = _duda_de_la_imagen(db, cfg, msg, user, texto, puntos)
         if motivo and diferido is not None:
             diferido.append((texto, puntos, motivo))
@@ -897,7 +933,7 @@ async def _perdon_por_contenido_limpio(
         return ""
     if _ENLACE_O_MENCION.search(texto):
         return ""
-    if msg.photo or msg.document:
+    if msg.photo or msg.document or _sticker_fijo(msg):
         try:
             # `avisar=False`: el aviso de este perdón ya se manda abajo, con más
             # contexto. Dos privados por el mismo mensaje son ruido.
@@ -911,7 +947,8 @@ async def _perdon_por_contenido_limpio(
         if any(de_la_imagen):
             return ""
     if con_prisa:
-        return t("reason.foto_con_prisa") if _imagen_mirada(msg) else ""
+        # Solo la foto: un sticker con esa prisa sigue siendo ban aunque se haya leído (L79, L84).
+        return t("reason.foto_con_prisa") if _imagen_mirada(msg) and not _sticker_fijo(msg) else ""
     if solo_adjunto:
         return t("reason.solo_adjunto",
                  cual=orden.cual_mensaje((real[0].payload or {}).get("n_mensaje")))
@@ -2607,7 +2644,8 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     # veterano. Medido el 9-dic-2026: de 18 personas con historial que escribieron en
     # 5 días, 5 volvían de un silencio así. No es «cada foto del grupo».
     _aviso_imagen: list = []
-    if (is_first or vuelve_callado) and not (msg.text or msg.caption) and (msg.photo or msg.document):
+    if (is_first or vuelve_callado) and not (msg.text or msg.caption) and (
+            msg.photo or msg.document or _sticker_fijo(msg)):
         try:
             hits += await _hits_de_la_imagen(context, db, cfg, msg, user,
                                              diferido=_aviso_imagen, primero=is_first,

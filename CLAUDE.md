@@ -1,6 +1,6 @@
 # CazaSpamBot — Bot Antispam Telegram
 
-Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~29.700 LOC en `src/`, Podman, **2656 tests**, 29 detectores (un módulo cada uno en `src/detectors/`).
+Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~29.700 LOC en `src/`, Podman, **2671 tests**, 29 detectores (un módulo cada uno en `src/detectors/`).
 
 > **Estado: PRODUCCIÓN.** No es un esqueleto. Cualquier cambio afecta grupos reales con miles de usuarios. **Investiga > Confirma > Actúa.**
 
@@ -96,6 +96,7 @@ Todo el texto que ve el usuario vive en `src/locales/<código>.json` (`es.json` 
 
 **OCR** (`ocr.py`, Tesseract: 0,61 s por imagen y sin GPU) (L17):
 - **No decide nada**: aporta texto que juzgan los mismos detectores (test: `ocr.py` no menciona `Hit`, `score` ni `rule`). Sus hits llevan `de_imagen` y `texto_imagen` en el payload (L73).
+- **Stickers fijos de los primeros mensajes** (L84): `ocr.leer_sticker`, solo chino (`chi_sim`, en el Dockerfile) y solo palabras con confianza ≥70; ≥8 letras (`STICKER_MIN_LETRAS`; el anuncio 19, 98 normales ≤2) = `non_allowed_script`. Sin el filtro de confianza, 65 de 98 «tenían» chino. El título del paquete no decide: 20 de 50 normales llevan un @ ajeno. No añadir ruso ni aplicarlo a fotos sin medir. Con prisa (5-30 s) sigue siendo ban aunque se lea.
 - **«No dio tiempo» no es «sin texto»** (L73): Tesseract va con un hilo (`OMP_THREAD_LIMIT=1`; con sus 4 y la CPU disputada, 10,1 s frente a 1,1 s, y con más carga no acaba: así se perdió una lectura el 8-dic). Fuera de `ocr.py` se usa `leer_con_estado` → `(texto, agotada)`, nunca `leer` (test con `ast`). Una agotada no gasta la segunda lectura en la ruta: `_reintentar_imagen_aparte` (`create_task`, 60 s, de una en una) la relee y actúa sola solo con ban o expulsión, confianza < 40, sin modo suave ni veto y sin acción previa sobre ese mensaje (`db.hubo_accion_en`); lo demás, aviso con botones, y si sigue sin leerse, WARNING y aviso «no he podido leerla». `posts_reader` tampoco recuerda una agotada.
 - Solo primeros mensajes con imagen y sin texto propio, y la de quien **vuelve tras ≥90 días callado o sin fecha** (`cuenta_robada.vuelta`, que dura un día en memoria por si saluda antes de mandar la foto; una edición no es volver; medido: 5 de 18 personas con historial en 5 días), que no se juzga como primer mensaje (`primero=is_first`; hay test) (L74). Única excepción: `_perdon_por_contenido_limpio` lee también la imagen de un mensaje con texto antes de perdonar); corre en un hilo (`run_in_executor`) con tope duro; sin tesseract el bot funciona igual.
 - **La foto de una pantalla** (L68): si la primera lectura no llega a ban (L74: la misma foto daba 90 tal cual y 120 enderezada; se queda con la que más suma), `ocr.leer(..., preparar=True)` la relee en grises, invertida si es oscura, agrandada y enderezada (perfil de proyección, ±12°; con Pillow, y sin él no se hace). Solo si hay inversión o giro: agrandar sin más no ganaba nada. El caso, torcido 5° y en modo oscuro: de 9 frases clave, 3 → 9; `tessdata_best` no aportaba. La regla y el perdón leen la misma foto: `_IMAGENES_LEIDAS` la recuerda 5 min.
@@ -287,4 +288,4 @@ GitHub guarda solo 14 días: `scripts/traffic_log.py` los acumula en `traffic/hi
 
 Lo nuevo va en su apartado temático de este fichero como invariante de 1-3 líneas (qué no hacer, el número medido, el test que lo fija), nunca al final por fecha. El relato (el caso, la medida, lo que se probó) va a `docs/lecciones.md` como lección nueva, con su línea en el índice, y aquí se cita con `(Ln)`. Un procedimiento de varios pasos que se usa a veces, a una skill en `.claude/skills/`. Las preferencias del admin y el estado del trabajo, a la memoria.
 
-*Actualizado: 2026-12-22 — 29 detectores, 2656 tests, 1.398 claves por idioma.*
+*Actualizado: 2026-12-23 — 29 detectores, 2671 tests, 1.398 claves por idioma.*

@@ -269,6 +269,91 @@ def _leer_preparada_sincrono(datos: bytes, tope: float | None = None) -> str:
     return _leer_sincrono(preparada, tope) if tope else _leer_sincrono(preparada)
 
 
+# Stickers (L84). El modelo chino «ve» letras chinas en cualquier dibujo (65 de 98 stickers
+# normales), pero casi nunca seguro de ellas: con confianza >= 70, un anuncio da 19 y los
+# normales, 2 como mucho. Solo chino: el modelo ruso leería «COCHE» en cirílico.
+STICKER_IDIOMA = "chi_sim"
+STICKER_CONFIANZA = 70.0
+
+
+def _aplanar_sincrono(datos: bytes, escala: float = 1.0) -> bytes:
+    """El sticker en grises sobre fondo blanco: lo transparente se leería como negro."""
+    import io
+
+    from PIL import Image
+    with Image.open(io.BytesIO(datos)) as original:
+        if original.width * original.height > 4_000_000:
+            return b""
+        im = original.convert("RGBA")
+    fondo = Image.new("RGB", im.size, "white")
+    fondo.paste(im, mask=im.getchannel("A"))
+    gris = fondo.convert("L")
+    if escala != 1.0:
+        gris = gris.resize((max(1, int(gris.width * escala)), max(1, int(gris.height * escala))),
+                           Image.Resampling.LANCZOS)
+    salida = io.BytesIO()
+    gris.save(salida, "PNG")
+    return salida.getvalue()
+
+
+def _palabras_seguras(tsv: str) -> str:
+    """El texto del TSV de Tesseract del que está seguro (`STICKER_CONFIANZA`)."""
+    seguras = []
+    for linea in tsv.splitlines()[1:]:
+        campos = linea.split("\t")
+        try:
+            if len(campos) == 12 and float(campos[10]) >= STICKER_CONFIANZA:
+                seguras.append(campos[11])
+        except ValueError:
+            continue
+    return "".join(seguras).strip()
+
+
+def _leer_sticker_sincrono(datos: bytes) -> str:
+    # A mitad de tamaño lee mejor las letras gigantes de un sticker (19 frente a 16).
+    plana = _aplanar_sincrono(datos, 0.5)
+    if not plana:
+        return ""
+    entorno = dict(os.environ)
+    entorno.setdefault("OMP_THREAD_LIMIT", HILOS)
+    try:
+        r = subprocess.run(["tesseract", "-", "-", "-l", STICKER_IDIOMA, "--psm", "6", "tsv"],
+                           input=plana, capture_output=True, timeout=TIMEOUT_S, check=False,
+                           env=entorno)
+    except subprocess.TimeoutExpired as exc:
+        raise Agotada(f"Tesseract no acabó en {exc.timeout:.0f} s") from exc
+    if r.returncode != 0:
+        log.warning("OCR: Tesseract no leyó el sticker (rc=%s)", r.returncode)
+        return ""
+    return _palabras_seguras(r.stdout.decode("utf-8", "replace"))
+
+
+async def leer_sticker(datos: bytes) -> tuple[str, bool]:
+    """`(texto en chino que se lee con seguridad, agotada)`. Nunca lanza (L84)."""
+    if (not datos or len(datos) > MAX_BYTES or not disponible()
+            or STICKER_IDIOMA not in _instalados()):
+        return "", False
+    try:
+        return await asyncio.wait_for(asyncio.get_running_loop().run_in_executor(
+            None, _leer_sticker_sincrono, datos), TIMEOUT_S + 2), False
+    except (asyncio.TimeoutError, Agotada) as exc:
+        log.warning("OCR: se agotó el tiempo leyendo un sticker (%s)", exc)
+        return "", True
+    except Exception as exc:  # noqa: BLE001 — jamás puede tumbar la moderación
+        log.warning("OCR: fallo inesperado leyendo un sticker (%s)", exc)
+        return "", False
+
+
+async def aplanar(datos: bytes) -> bytes:
+    """El sticker listo para la lectura normal; tal cual si no se puede preparar."""
+    try:
+        return await asyncio.get_running_loop().run_in_executor(
+            None, _aplanar_sincrono, datos) or datos
+    except Exception as exc:  # noqa: BLE001
+        log.debug("OCR: no se pudo aplanar el sticker: %s", exc)
+        return datos
+
+
 async def leer(datos: bytes, *, preparar: bool = False) -> str:
     """Texto de la imagen, o cadena vacía. Nunca lanza.
 

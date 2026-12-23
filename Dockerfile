@@ -11,12 +11,13 @@ ENV PYTHONPATH=/app
 # publicitario es, sin esto, un mensaje vacío para el bot. Añade ~50 MB y se usa
 # solo en primeros mensajes con imagen (~2 al día aquí, 0,61 s cada uno). Si se
 # quita, `src/ocr.py` lo detecta y el bot funciona igual, sin leer imágenes.
+# `chi-sim` (2,4 MB) es solo para los stickers con anuncios en chino (L84).
 # `apt-get upgrade`: la etiqueta python:3.11-slim tarda en recoger los parches de
 # Debian; sin esto la imagen nueva hereda paquetes ya corregidos (vigía de
 # seguridad del 4-oct-2026: perl-base, glib, libpcre2).
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
         tzdata sqlite3 ca-certificates \
-        tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng \
+        tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng tesseract-ocr-chi-sim \
     && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
     && echo $TZ > /etc/timezone \
     && rm -rf /var/lib/apt/lists/*

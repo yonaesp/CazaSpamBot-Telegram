@@ -99,7 +99,7 @@ def test_la_imagen_se_lee_en_los_primeros_mensajes_y_al_volver_de_un_silencio():
         for c in ast.walk(n) if c is not n.test)]
     puerta = ast.unparse(min(puertas, key=lambda n: n.end_lineno - n.lineno).test)
     assert puerta == ("(is_first or vuelve_callado) and (not (msg.text or msg.caption)) "
-                      "and (msg.photo or msg.document)")
+                      "and (msg.photo or msg.document or _sticker_fijo(msg))")
 
 
 def test_de_quien_vuelve_la_imagen_no_se_juzga_como_primer_mensaje():

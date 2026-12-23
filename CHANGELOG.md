@@ -5,6 +5,12 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
+## Sin publicar · 2026-12-23 · Lee los stickers
+
+- El bot lee los stickers de los primeros mensajes. Si llevan un anuncio en chino y el grupo no permite ese alfabeto, lo trata
+  como un mensaje escrito en chino. También juzga lo que ponga en español o inglés. Los animados y de vídeo no se leen.
+- La imagen incluye el idioma chino de Tesseract (2,4 MB): hay que recompilarla.
+
 ## Sin publicar · 2026-12-22 · Anuncios de tarjetas robadas
 
 - El bot reconoce la venta de tarjetas robadas por lo que ofrece («tarjetas de alta validez», filtrado por BIN, reembolso de
