@@ -1,6 +1,6 @@
 # CazaSpamBot — Bot Antispam Telegram
 
-Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~29.700 LOC en `src/`, Podman, **2671 tests**, 29 detectores (un módulo cada uno en `src/detectors/`).
+Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~29.700 LOC en `src/`, Podman, **2677 tests**, 29 detectores (un módulo cada uno en `src/detectors/`).
 
 > **Estado: PRODUCCIÓN.** No es un esqueleto. Cualquier cambio afecta grupos reales con miles de usuarios. **Investiga > Confirma > Actúa.**
 
@@ -37,7 +37,7 @@ La cuenta secundaria no entra en grupos ajenos (`cuenta_secundaria.py`, al arran
 
 ## Idiomas (i18n)
 
-Todo el texto que ve el usuario vive en `src/locales/<código>.json` (`es.json` / `en.json`, **1.398 claves** cada uno), nunca en el código. Idioma global de la instancia: `/idioma` (persiste) o `BOT_LANG`/`LC_ALL`/`LANG` al arrancar. Soltar un `fr.json` basta para que `/idioma fr` funcione; fallback por clave al español (un idioma al 40 % ya es usable); un JSON roto se ignora con un log (por eso JSON y no `.py`: un `.py` con una comilla mal puesta tumbaba el arranque). Guía para traductores: `src/locales/README.md`.
+Todo el texto que ve el usuario vive en `src/locales/<código>.json` (`es.json` / `en.json`, **1.399 claves** cada uno), nunca en el código. Idioma global de la instancia: `/idioma` (persiste) o `BOT_LANG`/`LC_ALL`/`LANG` al arrancar. Soltar un `fr.json` basta para que `/idioma fr` funcione; fallback por clave al español (un idioma al 40 % ya es usable); un JSON roto se ignora con un log (por eso JSON y no `.py`: un `.py` con una comilla mal puesta tumbaba el arranque). Guía para traductores: `src/locales/README.md`.
 
 1. **Toda clave nueva va a `es.json` y `en.json`** (test de paridad lo exige).
 2. `t(key, _lang=None, **fmt)`. El selector se llama **`_lang` con guion bajo a propósito**: con el nombre `lang` colisionaba con un placeholder llamado igual y el usuario veía `{lang}` literal (bug real).
@@ -190,7 +190,7 @@ Bienvenidas (L39): `config/welcomes/<chat_id>.txt` → `generic.<lang>.txt` → 
 - `barrido_bios.barrido_job` (sábado 11:00 Madrid) — relee la bio de cada miembro cada 90 días, primero a quien no está en `seen_users`, 600 por pasada; positivo (`bio_spam`, otro alfabeto con enlace o grupo enlazado que `link_target` da por spam, leído con `link_reader`) de un veterano callado → `cuenta_robada`, de los demás → privado con los botones de sospechosos. Una bio con enlace privado bajo el umbral se relee cada semana (L49, L50)
 - `errata_mencion.barrido_job` (5min) — borra las sugerencias de errata vencidas que dejó un reinicio (L26)
 - `actualizaciones.informar_job` (al minuto de arrancar) y `comprobar_job` (a los 10 min y cada 24 h) — cuenta cómo fue el último `update.sh` y avisa en silencio, una vez por versión, si GitHub tiene una más nueva (`UPDATE_CHECK`); el aviso lleva el botón de silenciar de `notify_prefs` (`version_nueva`, se reactiva en `/alertas`) y, apagado, ni se pregunta a GitHub (L51). Una vez al día descarga además `update-check.json` de la última versión: GitHub cuenta las descargas y de ahí sale cuántas copias hay en marcha, sin mandar nada (L70)
-- `cas_vigia.comprobar_job` (a los 90 s y cada 24 h) — prueba que CAS contesta de verdad. La clave es opcional (admin, 19-nov): sin clave, un privado callado y una sola vez; con la clave rechazada, privado que suena, una vez por motivo; otro al volver. Un corte de red ni avisa ni se da por bueno (L65)
+- `cas_vigia.comprobar_job` (a los 90 s y cada 6 h) — prueba que CAS contesta de verdad. La clave es opcional (admin, 19-nov): sin clave, un privado callado y una sola vez; con la clave rechazada, privado que suena, una vez por motivo; otro al volver. Un corte de red ni avisa ni se da por bueno (L65); con más de un día sin contestar (`cas_ultima_respuesta`), privado callado, uno por caída. `cas.consultar` no sigue redirecciones: desde el 22-dic todo `cas.chat` redirige a `combot.org`, que da 404, y no hay otra dirección anunciada (L85)
 - `maintenance.cleanup_nightly_job` (24h) — **copia de seguridad** + limpieza + **reconciliación banned_users↔Telegram**
 - `topweekly.weekly_top_job` (domingo 20:00 Madrid)
 
@@ -288,4 +288,4 @@ GitHub guarda solo 14 días: `scripts/traffic_log.py` los acumula en `traffic/hi
 
 Lo nuevo va en su apartado temático de este fichero como invariante de 1-3 líneas (qué no hacer, el número medido, el test que lo fija), nunca al final por fecha. El relato (el caso, la medida, lo que se probó) va a `docs/lecciones.md` como lección nueva, con su línea en el índice, y aquí se cita con `(Ln)`. Un procedimiento de varios pasos que se usa a veces, a una skill en `.claude/skills/`. Las preferencias del admin y el estado del trabajo, a la memoria.
 
-*Actualizado: 2026-12-23 — 29 detectores, 2671 tests, 1.398 claves por idioma.*
+*Actualizado: 2026-12-23 — 29 detectores, 2677 tests, 1.399 claves por idioma.*

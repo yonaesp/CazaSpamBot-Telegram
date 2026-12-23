@@ -206,9 +206,9 @@ async def _post_init(app: Application) -> None:
         app.job_queue.run_once(actualizaciones.informar_job, when=60)
         app.job_queue.run_repeating(actualizaciones.comprobar_job, interval=86400, first=600,
                                     name="actualizaciones")
-        # CAS (L65): a los 90 s y cada día, que la lista contesta de verdad. Su API pide
+        # CAS (L65): a los 90 s y cada 6 h, que la lista contesta de verdad. Su API pide
         # clave desde nov-2026 y un rechazo se tomaba por «limpio» sin avisar a nadie.
-        app.job_queue.run_repeating(cas_vigia.comprobar_job, interval=86400, first=90,
+        app.job_queue.run_repeating(cas_vigia.comprobar_job, interval=cas_vigia.CADA_S, first=90,
                                     name="cas_vigia")
         # Cada 24h: cleanup nightly de tablas viejas (reaction_events, gentle_warnings,
         # pending_verifications, cas_cache, suppressions)

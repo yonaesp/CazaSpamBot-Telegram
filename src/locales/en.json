@@ -326,6 +326,7 @@
   "main.telethon_vuelve": "✅ <b>The secondary account is back</b>\nReading profiles and reporting again.",
   "cas.sin_clave": "ℹ️ <b>The CAS list now requires a key</b>\nThis bot has no key, so it does not check CAS. The other list and the rest of the bot work the same.\n\nThe key is <b>optional</b>. If you want it:\n1. Sign in at <a href=\"https://combot.org/u/settings\">combot.org/u/settings</a> with your Telegram account.\n2. Copy your API key. If there is none, press «Reset API key».\n3. Put it in <code>.env</code>: <code>CAS_API_KEY=your_key</code>\n4. Run <code>docker compose up -d</code>.\n\nIf you do not want it, do nothing. I will not tell you again.",
   "cas.rechazada": "⚠️ <b>CAS rejects the key</b>\nCAS response: <code>{motivo}</code>\nMeanwhile, the bot does not check CAS.\n\nCheck <code>CAS_API_KEY</code> in <code>.env</code>. If you reset the key on Combot, the old key no longer works. Then run <code>docker compose up -d</code>.",
+  "cas.caida": "ℹ️ <b>CAS has not answered for more than a day</b>\nLast answer: {desde}\nReason: <code>{motivo}</code>\n\nMeanwhile, the bot does not check CAS. The other list and the rest of the bot work the same.\n\nYou do not need to do anything. The bot tries again every {horas} hours and tells you when CAS is back. If this lasts for weeks, look for a new version of the bot: CAS may have a new address.",
   "cas.vuelve": "✅ <b>The CAS list works again</b>\nThe bot checks CAS again.",
   "scanuser.cas_sin_clave": "CAS: not checked (no key)",
   "chats.header": "<b>Chats:</b>",

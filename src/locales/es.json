@@ -326,6 +326,7 @@
   "main.telethon_vuelve": "✅ <b>La cuenta secundaria ha vuelto</b>\nVuelvo a leer perfiles y a reportar.",
   "cas.sin_clave": "ℹ️ <b>La lista CAS pide ahora una clave</b>\nEste bot no tiene clave, así que no consulta CAS. La otra lista y el resto del bot funcionan igual.\n\nLa clave es <b>opcional</b>. Si la quieres:\n1. Entra en <a href=\"https://combot.org/u/settings\">combot.org/u/settings</a> con tu cuenta de Telegram.\n2. Copia tu API key. Si no hay ninguna, pulsa «Reset API key».\n3. Ponla en el <code>.env</code>: <code>CAS_API_KEY=tu_clave</code>\n4. Ejecuta <code>docker compose up -d</code>.\n\nSi no la quieres, no hagas nada. No te lo vuelvo a decir.",
   "cas.rechazada": "⚠️ <b>CAS rechaza la clave</b>\nRespuesta de CAS: <code>{motivo}</code>\nMientras tanto, el bot no consulta CAS.\n\nRevisa <code>CAS_API_KEY</code> en el <code>.env</code>. Si regeneraste la clave en Combot, la anterior ya no vale. Después ejecuta <code>docker compose up -d</code>.",
+  "cas.caida": "ℹ️ <b>CAS lleva más de un día sin contestar</b>\nÚltima respuesta: {desde}\nMotivo: <code>{motivo}</code>\n\nMientras tanto, el bot no consulta CAS. La otra lista y el resto del bot funcionan igual.\n\nNo tienes que hacer nada. El bot lo prueba cada {horas} horas y te avisa cuando vuelva. Si dura semanas, mira si hay una versión nueva del bot: puede que CAS haya cambiado de dirección.",
   "cas.vuelve": "✅ <b>La lista CAS vuelve a funcionar</b>\nEl bot consulta CAS otra vez.",
   "scanuser.cas_sin_clave": "CAS: no se consulta (sin clave)",
   "chats.header": "<b>Chats:</b>",

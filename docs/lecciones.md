@@ -90,6 +90,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L82](#l82) · Repaso de los scripts: cada «no he podido» que se contaba como otra cosa
 - [L83](#l83) · Tarjetas robadas: un ban correcto por el motivo equivocado
 - [L84](#l84) · El anuncio en chino que venía dibujado en un sticker
+- [L85](#l85) · CAS se muda y el vigía se calla
 
 ---
 
@@ -2401,3 +2402,28 @@ versión lo perdonaba y lo cazó su test.
 **La medida estaba sucia.** La primera contaba 104 normales y uno daba 19: era el mismo anuncio, que la cuenta mandó otra vez a
 las 07:39, más cinco stickers de su paquete. El 19 salía ya en la primera tabla y se leyó por alto. Antes de decir «ningún
 normal pasa de 2» se mira qué es el que más da.
+
+---
+
+<a id="l85"></a>
+## L85 · CAS se muda y el vigía se calla
+
+**El caso** (22 y 23-dic-2026). Desde la noche del 22 el log repetía «CAS lookup falló … Expecting value: line 1 column 1». Sonaba
+a caída pasajera y así se apuntó dos veces («falla a ratos»). No lo era: la última respuesta buena es del 22-dic a las 20:53 y
+desde entonces ninguna. `api.cas.chat/check` contesta 302 hacia `combot.org/check`, que da una página 404. Todo el dominio hace lo
+mismo, también `export.csv` y la portada. La clave no tiene que ver: sin ella pasa igual.
+
+**Lo que se buscó.** La documentación de Combot (`docs.combot.org`, `llms.txt`), su canal de noticias y `api.combot.org/v5`: no
+hay otra dirección. Su portada sigue ofreciendo CAS a bots ajenos con un enlace a `cas.chat`. Parece un fallo suyo, así que la
+dirección no se cambia: adivinarla sería mandar la clave a ciegas.
+
+**Los dos fallos nuestros.**
+1. El bot seguía la redirección, leía una página web como si fuera JSON y apuntaba el error del lector, no lo que pasaba. Ahora
+   no la sigue y dice «redirige a combot.org (HTTP 302)».
+2. `cas_vigia` no avisaba de un «no contesta», por no molestar con un corte de red (L65). Sin límite, eso es un vigilante mudo:
+   CAS podía llevar semanas apagado con una línea al día en el log. Ahora prueba cada 6 h y, con más de 24 h desde la última
+   respuesta buena, manda un privado callado, uno por caída, y otro al volver.
+
+**La regla.** «No se sabe» puede callarse un rato, no para siempre: todo silencio de un vigilante lleva fecha de caducidad. Y un
+error de lectura no es un diagnóstico: antes de escribir «falla a ratos» se mira qué contesta el servicio y cuándo fue la última vez
+que contestó bien. Tests: `tests/test_cas_clave.py`.

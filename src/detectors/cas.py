@@ -11,6 +11,7 @@ import logging
 import os
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import aiohttp
 
@@ -63,10 +64,16 @@ async def consultar(user_id: int, session: aiohttp.ClientSession) -> tuple[str, 
     try:
         async with session.get(_CAS_URL, params={"user_id": user_id},
                                headers={"Authorization": f"Bearer {k}"},
-                               timeout=_TIMEOUT) as resp:
+                               timeout=_TIMEOUT, allow_redirects=False) as resp:
             status = resp.status
-            data = await resp.json(content_type=None)
-    except Exception as exc:  # noqa: BLE001 - red, tiempo agotado o JSON roto
+            if 300 <= status < 400:  # se han mudado (L85): no se sigue, y se dice adónde
+                destino = urlsplit(resp.headers.get("Location", "")).hostname or "otra dirección"
+                return SIN_RESPUESTA, 0, f"redirige a {destino} (HTTP {status})"
+            try:
+                data = await resp.json(content_type=None)
+            except ValueError:
+                return SIN_RESPUESTA, 0, f"la respuesta no es JSON (HTTP {status})"
+    except Exception as exc:  # noqa: BLE001 - red o tiempo agotado
         return SIN_RESPUESTA, 0, str(exc).replace(k, "***")[:200] or type(exc).__name__
     if not isinstance(data, dict):
         return SIN_RESPUESTA, 0, f"respuesta ilegible (HTTP {status})"

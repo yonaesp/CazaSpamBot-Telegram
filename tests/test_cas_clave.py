@@ -7,7 +7,9 @@ y ni una línea en el log.
 """
 from __future__ import annotations
 
+import json
 import logging
+import time
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
@@ -21,8 +23,9 @@ TTL = 86400
 
 
 class _Respuesta:
-    def __init__(self, status=200, datos=None, error=None):
+    def __init__(self, status=200, datos=None, error=None, location=None):
         self.status, self._datos, self._error = status, datos, error
+        self.headers = {"Location": location} if location else {}
 
     async def __aenter__(self):
         if self._error:
@@ -33,6 +36,8 @@ class _Respuesta:
         return False
 
     async def json(self, content_type=None):
+        if isinstance(self._datos, str):  # una página web, no JSON: como aiohttp, revienta
+            return json.loads(self._datos)
         return self._datos
 
 
@@ -146,6 +151,28 @@ async def test_la_clave_no_sale_en_el_motivo_de_un_fallo_de_red(con_clave):
     assert estado == cas.SIN_RESPUESTA and CLAVE not in motivo
 
 
+# ---------- CAS se muda (L85) ----------
+
+# Lo que contesta desde el 22-dic-2026: todo `cas.chat` redirige a combot.org, que da una página.
+MUDANZA = _Respuesta(302, "<html>302 Found</html>", location="https://combot.org/check?user_id=5")
+
+
+@pytest.mark.asyncio
+async def test_una_redireccion_no_se_sigue_y_se_dice_adonde_va(tmp_db, con_clave):
+    s = _Sesion(MUDANZA)
+    assert await cas.consultar(5, s) == (cas.SIN_RESPUESTA, 0, "redirige a combot.org (HTTP 302)")
+    assert s.llamadas[0][1]["allow_redirects"] is False, "la clave no puede acabar en otra web"
+    assert not await cas.check(5, s, tmp_db, TTL)
+    assert tmp_db.cas_lookup(5, TTL) is None
+
+
+@pytest.mark.asyncio
+async def test_una_pagina_en_vez_de_json_se_llama_por_su_nombre(con_clave):
+    r = _Respuesta(404, "<html>no está</html>")
+    assert await cas.consultar(5, _Sesion(r)) == (
+        cas.SIN_RESPUESTA, 0, "la respuesta no es JSON (HTTP 404)")
+
+
 # ---------- el vigía ----------
 
 def _ctx(db, respuesta=None, cas_enabled=True):
@@ -196,6 +223,53 @@ async def test_un_corte_de_red_ni_avisa_ni_da_por_bueno(tmp_db, con_clave):
     ctx = _ctx(tmp_db, _Respuesta(error=TimeoutError("tarda")))
     await cas_vigia.comprobar_job(ctx)
     assert _textos(ctx) == [] and tmp_db.get_text_pref(cas_vigia.PREF_AVISADO) is None
+
+
+def _ultima_respuesta_hace(db, segundos):
+    db.cas_store(1, 0)
+    with db._cur() as c:
+        c.execute("UPDATE cas_cache SET checked_at=?", (time.time() - segundos,))
+
+
+@pytest.mark.asyncio
+async def test_mas_de_un_dia_sin_contestar_se_avisa_una_vez_y_callado(tmp_db, con_clave):
+    """Sin esto, CAS podía estar semanas apagado con una línea al día en el log (L85)."""
+    _ultima_respuesta_hace(tmp_db, cas_vigia.CAIDA_S + 60)
+    ctx = _ctx(tmp_db, MUDANZA)
+    await cas_vigia.comprobar_job(ctx)
+    await cas_vigia.comprobar_job(ctx)
+    assert len(_textos(ctx)) == 1 and "redirige a combot.org" in _textos(ctx)[0]
+    # No hay nada que decidir: llega sin sonido.
+    assert ctx.bot.send_message.await_args.kwargs["disable_notification"] is True
+    ctx.bot_data["http"] = _Sesion(NO_ESTA)
+    await cas_vigia.comprobar_job(ctx)
+    assert len(_textos(ctx)) == 2, "al volver, se dice"
+
+
+@pytest.mark.asyncio
+async def test_unas_horas_sin_contestar_no_se_avisan(tmp_db, con_clave):
+    _ultima_respuesta_hace(tmp_db, cas_vigia.CAIDA_S - 3600)
+    ctx = _ctx(tmp_db, MUDANZA)
+    await cas_vigia.comprobar_job(ctx)
+    assert _textos(ctx) == []
+
+
+@pytest.mark.asyncio
+async def test_si_cas_no_ha_contestado_nunca_cuenta_desde_el_primer_intento(tmp_db, con_clave, monkeypatch):
+    ctx = _ctx(tmp_db, MUDANZA)
+    await cas_vigia.comprobar_job(ctx)
+    assert _textos(ctx) == []
+    ahora = time.time()
+    monkeypatch.setattr(cas_vigia.time, "time", lambda: ahora + cas_vigia.CAIDA_S + 60)
+    await cas_vigia.comprobar_job(ctx)
+    assert len(_textos(ctx)) == 1
+
+
+@pytest.mark.asyncio
+async def test_la_prueba_buena_del_vigia_cuenta_como_respuesta(tmp_db, con_clave):
+    """Un grupo sin entradas en un día no es CAS caído."""
+    await cas_vigia.comprobar_job(_ctx(tmp_db, NO_ESTA))
+    assert time.time() - tmp_db.cas_ultima_respuesta() < 5
 
 
 @pytest.mark.asyncio

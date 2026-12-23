@@ -1316,6 +1316,11 @@ class DB:
                 (user_id, offenses, time.time()),
             )
 
+    def cas_ultima_respuesta(self) -> float | None:
+        """Cuándo contestó CAS por última vez: solo se guarda lo que contesta (L65)."""
+        with self._cur() as c:
+            return c.execute("SELECT MAX(checked_at) FROM cas_cache").fetchone()[0]
+
     # ------------- username_map -------------
 
     def remember_username(self, username: str | None, user_id: int) -> None:

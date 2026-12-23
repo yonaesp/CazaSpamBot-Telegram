@@ -5,6 +5,13 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
+## Sin publicar · 2026-12-23 · Avisa si CAS deja de contestar
+
+- Si la lista CAS lleva más de un día sin contestar, el bot te lo dice por privado, una vez y sin sonido, con el motivo. Te
+  avisa también cuando vuelve. Antes solo quedaba en el log.
+- El log dice qué contesta CAS («redirige a combot.org») en vez de un error de lectura. Desde el 22 de diciembre su API no
+  responde a nadie. El resto del bot funciona igual.
+
 ## Sin publicar · 2026-12-23 · Lee los stickers
 
 - El bot lee los stickers de los primeros mensajes. Si llevan un anuncio en chino y el grupo no permite ese alfabeto, lo trata
