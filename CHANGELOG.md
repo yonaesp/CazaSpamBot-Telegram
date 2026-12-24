@@ -30,8 +30,18 @@ la fecha.
 - El bot reconoce la venta de tarjetas robadas por lo que ofrece («tarjetas de alta validez», filtrado por BIN, reembolso de
   las inválidas), en español y en inglés. Antes solo caía si además mencionaba a alguien o venía en otro idioma.
 
-## Sin publicar · 2026-12-22 · El actualizador no da por rota una versión que no lo está
+## v1.11.0 · 2026-12-24 · Bienvenidas con texto propio, de temporada y que duran más
 
+- Cada grupo puede tener su plantilla de bienvenida (`config/welcomes/<chat_id>.plantilla.txt`): enlaces y texto propios
+  alrededor de la frase al azar. Con ella, la bienvenida llega sin sonido.
+- Frases que solo salen entre dos fechas (`<chat_id>.12-01_01-06.txt`), para Navidad o cualquier otra. Se quitan solas.
+- El mensaje de «verificación correcta» puede quedarse 3 horas. Si llegan varias bienvenidas seguidas sin que nadie
+  escriba en medio, se borra la anterior cuando cumple 15 minutos.
+- Arreglado: con «no borrar nunca», el mensaje de «verificación correcta» se borraba igualmente a los 15 minutos.
+- Las reglas de los primeros mensajes miran los tres primeros, pero su texto decía siempre «primer mensaje». Ahora dicen
+  cuál era: «segundo mensaje es sticker», «Su tercer mensaje fue un reenvío…». La prisa dice «Escribió a los N s de
+  entrar», que vale para cualquiera de ellos.
+- Un adjunto suelto de un perfil normal sigue sin castigo y con aviso, ahora con el número real del mensaje.
 - `update.sh`: si no se puede compilar la versión nueva (un corte de red, por ejemplo), el bot sigue con la que tenía y
   lo reintenta la vez siguiente. Antes la descartaba para siempre y podía avisar de que el bot estaba parado sin estarlo.
 - `update.sh`: si no se puede copiar la base de datos, no actualiza. Antes decía que el bot no estaba en marcha y seguía.
@@ -40,22 +50,6 @@ la fecha.
 - La segunda opinión opcional (`LLM_VETO`) tenía tan poco sitio para contestar que podía no contestar nunca. Ahora cabe,
   y una respuesta vacía queda en el log.
 - Quitadas de `.env.example` tres opciones que no hacían nada: `LLM_ENABLED`, `LLM_PROVIDER` y `LLM_MODEL`.
-
-## Sin publicar · 2026-12-21 · Bienvenidas con texto propio, de temporada y que duran más
-
-- Cada grupo puede tener su plantilla de bienvenida (`config/welcomes/<chat_id>.plantilla.txt`): enlaces y texto propios
-  alrededor de la frase al azar. Con ella, la bienvenida llega sin sonido.
-- Frases que solo salen entre dos fechas (`<chat_id>.12-01_01-06.txt`), para Navidad o cualquier otra. Se quitan solas.
-- El mensaje de «verificación correcta» puede quedarse 3 horas. Si llegan varias bienvenidas seguidas sin que nadie
-  escriba en medio, se borra la anterior cuando cumple 15 minutos.
-- Arreglado: con «no borrar nunca», el mensaje de «verificación correcta» se borraba igualmente a los 15 minutos.
-
-## Sin publicar · 2026-12-21 · Los avisos dicen qué mensaje era
-
-- Las reglas de los primeros mensajes miran los tres primeros, pero su texto decía siempre «primer mensaje». Ahora dicen
-  cuál era: «segundo mensaje es sticker», «Su tercer mensaje fue un reenvío…». La prisa dice «Escribió a los N s de
-  entrar», que vale para cualquiera de ellos.
-- Un adjunto suelto de un perfil normal sigue sin castigo y con aviso, ahora con el número real del mensaje.
 
 ## v1.10.1 · 2026-12-21 · Los mensajes citados en los avisos se ven plegados
 
