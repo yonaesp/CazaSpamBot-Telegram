@@ -5,30 +5,21 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
-## Sin publicar · 2026-12-23 · Los avisos dicen si el mensaje ya no está
-
-- Los avisos por privado con «Ir al mensaje» se actualizan: si alguien borra el mensaje, ponen «🗑️ Mensaje ya borrado». Los
-  botones siguen. Hace falta la cuenta secundaria, que es quien ve los borrados.
-- Si el mensaje es un sticker, una foto, un vídeo o un audio, el bot te lo reenvía encima del aviso. Antes solo ponía «(sin texto)».
-- «🔕 Silenciar» quita solo su botón. Antes quitaba también los de decidir sobre ese aviso.
-
-## Sin publicar · 2026-12-23 · Avisa si CAS deja de contestar
-
-- Si la lista CAS lleva más de un día sin contestar, el bot te lo dice por privado, una vez y sin sonido, con el motivo. Te
-  avisa también cuando vuelve. Antes solo quedaba en el log.
-- El log dice qué contesta CAS («redirige a combot.org») en vez de un error de lectura. Pasó del 22 al 23 de
-  diciembre: su API estuvo unas 12 horas sin responder.
-
-## Sin publicar · 2026-12-23 · Lee los stickers
+## v1.12.0 · 2026-12-25 · Lee los stickers y los avisos dicen si el mensaje ya se borró
 
 - El bot lee los stickers de los primeros mensajes. Si llevan un anuncio en chino y el grupo no permite ese alfabeto, lo trata
   como un mensaje escrito en chino. También juzga lo que ponga en español o inglés. Los animados y de vídeo no se leen.
 - La imagen incluye el idioma chino de Tesseract (2,4 MB): hay que recompilarla.
-
-## Sin publicar · 2026-12-22 · Anuncios de tarjetas robadas
-
+- Los avisos por privado con «Ir al mensaje» se actualizan: si alguien borra el mensaje, ponen «🗑️ Mensaje ya borrado». Los
+  botones siguen. Hace falta la cuenta secundaria, que es quien ve los borrados.
+- Si el mensaje es un sticker, una foto, un vídeo o un audio, el bot te lo reenvía encima del aviso. Antes solo ponía «(sin texto)».
+- «🚫 No recibir más estos avisos» quita solo su botón. Antes quitaba también los de decidir sobre ese aviso.
 - El bot reconoce la venta de tarjetas robadas por lo que ofrece («tarjetas de alta validez», filtrado por BIN, reembolso de
   las inválidas), en español y en inglés. Antes solo caía si además mencionaba a alguien o venía en otro idioma.
+- Si la lista CAS lleva más de un día sin contestar, el bot te lo dice por privado, una vez y sin sonido, con el motivo. Te
+  avisa también cuando vuelve. Antes solo quedaba en el log.
+- El log dice qué contesta CAS («redirige a combot.org») en vez de un error de lectura. Pasó del 22 al 23 de
+  diciembre: su API estuvo unas 12 horas sin responder.
 
 ## v1.11.0 · 2026-12-24 · Bienvenidas con texto propio, de temporada y que duran más
 
