@@ -92,6 +92,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L84](#l84) · El anuncio en chino que venía dibujado en un sticker
 - [L85](#l85) · CAS redirigía a otra web y el vigía se callaba
 - [L86](#l86) · «Ir al mensaje» llevaba a un mensaje borrado, y el sticker no se veía
+- [L87](#l87) · Bienvenidas para cada fiesta: las que se mueven, y el calendario chino que se equivoca
 
 ---
 
@@ -2456,3 +2457,28 @@ bot puede borrar el mensaje antes de que salga el aviso; ese borrado no se repit
 
 **Los límites.** Sin cuenta secundaria no se sabe nada de los borrados. Los avisos de antes del cambio no se tocan. Se guardan 7 días.
 Tests: `tests/test_mensaje_borrado_l86.py`.
+
+---
+
+<a id="l87"></a>
+## L87 · Bienvenidas para cada fiesta: las que se mueven, y el calendario chino que se equivoca
+
+**El encargo** (27-dic-2026). El admin: «programa que cuando finalice la navidad los mensajes aleatorios sean otros de forma
+automática […] y el dia de reyes pon mensajes de reyes magos», y luego «estaria bien programar los mensajes segun fecha, los dias de
+san valentin otros, […] año nuevo, año nuevo chino, si es un dia festivo importante etc, ya sea de españa o mundial». Eligió los tres
+grupos con frases propias: Windows 10, Windows 11 y Domótica.
+
+**Qué faltaba.** Que la Navidad se quitara sola ya estaba (L81). Pero el nombre del fichero solo admitía un día fijo, y Semana Santa,
+Carnaval, Año Nuevo chino, Día de la Madre y Black Friday cambian cada año. Y con dos ficheros válidos el mismo día ganaba el primero
+por orden alfabético: Inocentes o Nochevieja no habrían salido nunca, tapadas por `12-01_…`.
+
+**El arreglo.** `festivos.py`: cada lado del nombre es un día o una fiesta con días de más o de menos (`pascua-7_pascua`). Gana el tramo
+más corto y, a igual duración, la fiesta que se mueve (en 2033 el Día de la Madre cae en 1 de mayo).
+
+**La trampa.** El Año Nuevo chino va en una tabla hasta 2050, no calculado. El calendario chino de ICU, que es el de Node y los
+navegadores, da el 7-feb-2027 y el 2-feb-2030. Los buenos son el 6-feb-2027 y el 3-feb-2030: esas lunas nuevas caen a las 23:55 y a las
+00:07 de Pekín, y un cálculo aproximado se pasa de día. La tabla está contrastada con la luna nueva (Meeus) y, 2027 y 2030, con fuentes
+publicadas.
+
+**La regla.** Un nombre de fichero que no se entiende se dice en el log: un `pascuas_pascuas.txt` callado es una fiesta que no sale y
+nadie sabe por qué. Tests: `tests/test_festivos_l87.py`, que también mira los ficheros puestos en esta instalación.

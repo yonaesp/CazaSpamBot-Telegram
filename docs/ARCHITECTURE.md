@@ -29,7 +29,7 @@ cuando solo queda el código. No hace falta leerlo entero, salta a lo que toques
 
 Bot de moderación antispam para Telegram, multi-grupo y federado, en producción 24/7.
 
-- **31.017 líneas** en `src/` (102 módulos), **28.596** en `tests/` (175 ficheros, 2694 tests).
+- **31.110 líneas** en `src/` (103 módulos), **28.704** en `tests/` (176 ficheros, 2715 tests).
 - **29 detectores**, tres capas de listas negras, clasificador propio, panel de ajustes
   por chat, i18n con autodescubrimiento de idiomas.
 - Un solo proceso Python, una sola base SQLite, un contenedor Docker.
@@ -116,6 +116,7 @@ cualquier excepción. Ninguna función decorativa puede impedir una acción de m
 |---|---|
 | `detectors/` | 21 ficheros, uno por regla. Cada `check()` devuelve un `Hit(rule, score, reason, payload)` |
 | `verification.py` | Flujo de entrada: perfil sospechoso, botón SOY HUMANO, bienvenida, `cleanup_job` |
+| `festivos.py` | Qué días valen las frases de temporada, también las fiestas que se mueven (Pascua, Año Nuevo chino…) |
 | `user_signals.py` | Lector de perfil vía MTProto: fotos, bio, premium, canal personal |
 | `trust.py` | Presentación: convierte scores internos a niveles 1-10 para el admin. **No calcula el trust** |
 | `learning.py` | Naive Bayes + coseno sobre las muestras marcadas con `/spam` y `/legal` |
@@ -913,7 +914,7 @@ capturaba como error genérico y **el ban se perdía en silencio, sin reintento*
 
 ## 13. Tests
 
-**2694 tests en unos 40 segundos**, sin red ni base real. Cada detector tiene sus casos positivos y
+**2715 tests en unos 40 segundos**, sin red ni base real. Cada detector tiene sus casos positivos y
 negativos, con foco en los negativos: un falso positivo es peor que un falso negativo.
 
 Aparte de los tests de lógica, hay **tests meta que protegen invariantes del proyecto**. Cada uno

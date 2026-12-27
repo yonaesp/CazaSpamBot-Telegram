@@ -29,7 +29,7 @@ from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
 from . import borrado_diferido
-from . import enlaces, equipo, notify_prefs, revisiones, user_signals
+from . import enlaces, equipo, festivos, notify_prefs, revisiones, user_signals
 from .db import DB
 from .detectors.unicode_script import non_allowed_ratio
 from .i18n import current_lang, t
@@ -678,7 +678,7 @@ VIDA_MINIMA_SEGUIDAS_S = 900
 # Welcomes graciosos para perfiles legítimos. Se cargan de archivos editables
 # en config/welcomes/ (una frase por línea, # para comentarios, {name} para el
 # nombre). Orden de búsqueda por chat:
-#   1. config/welcomes/<chat_id>.<MM-DD>_<MM-DD>.txt → solo entre esas fechas (Navidad)
+#   1. config/welcomes/<chat_id>.<desde>_<hasta>.txt → solo entre esas fechas (`festivos`)
 #   2. config/welcomes/<chat_id>.txt  → frases temáticas de ESE grupo
 #   3. config/welcomes/generic.txt    → genérico editable (versionado)
 #   4. _DEFAULT_WELCOMES              → fallback en código (2 frases)
@@ -711,16 +711,25 @@ def _hoy() -> date:
 
 def _pack_de_temporada(chat_id: int) -> list[str]:
     """Frases que solo valen entre dos fechas: `<chat_id>.12-01_01-06.txt`, las dos
-    incluidas. Si la primera es mayor que la segunda, el tramo cruza el fin de año.
-    Caducan solas: nadie tiene que acordarse de quitar la Navidad en enero."""
-    hoy = f"{_hoy().month:02d}-{_hoy().day:02d}"
-    for ruta in sorted(_WELCOMES_DIR.glob(f"{chat_id}.??-??_??-??.txt")):
-        desde, hasta = ruta.name.split(".")[1].split("_")
-        dentro = desde <= hoy <= hasta if desde <= hasta else (hoy >= desde or hoy <= hasta)
-        if dentro:
-            pack = _read_phrase_file(ruta)
-            if pack:
-                return pack
+    incluidas. Cada lado es un día fijo o una fiesta que se mueve (`pascua-7_pascua`, ver
+    `festivos`). Caducan solas: nadie tiene que acordarse de quitar la Navidad en enero.
+
+    Si hoy valen varias, gana la más corta: así el día de Reyes o la Nochevieja caben
+    dentro de la Navidad sin partirla. A igual duración, la fiesta que se mueve."""
+    hoy, valen = _hoy(), []
+    for ruta in _WELCOMES_DIR.glob(f"{chat_id}.*_*.txt"):
+        tramo = ruta.name[len(f"{chat_id}."):-len(".txt")]
+        try:
+            dias = festivos.duracion_si_toca(tramo, hoy)
+        except ValueError as e:
+            log.warning("bienvenida: no uso %s: %s", ruta.name, e)
+            continue
+        if dias:
+            valen.append((dias, tramo[0].isdigit(), tramo, ruta))
+    for *_, ruta in sorted(valen):
+        pack = _read_phrase_file(ruta)
+        if pack:
+            return pack
     return []
 
 

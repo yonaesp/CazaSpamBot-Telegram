@@ -41,6 +41,25 @@ Pon las fechas en el nombre, mes y día, las dos incluidas:
 dura, sustituye a las frases normales del grupo. Al acabar vuelven solas, y al
 año siguiente se repite.
 
+Hay fiestas que cambian de día cada año. Escribe su nombre y el bot calcula la fecha:
+
+| Nombre | Qué día es |
+|---|---|
+| `pascua` | Domingo de Resurrección |
+| `anochino` | Año Nuevo chino (hasta 2050) |
+| `madre` | Día de la Madre en España, el primer domingo de mayo |
+| `blackfriday` | Black Friday |
+
+Puedes sumar o restar días:
+
+- `-100123456789.pascua-7_pascua.txt` → Semana Santa, de Domingo de Ramos a Resurrección
+- `-100123456789.pascua-50_pascua-47.txt` → Carnaval, de sábado a martes
+- `-100123456789.blackfriday_blackfriday+3.txt` → hasta el Cyber Monday
+
+Para un solo día, repite la fecha: `-100123456789.02-14_02-14.txt`. Si un día valen
+varios archivos, gana el que dura menos: San Valentín le gana a Carnaval, y la
+Nochevieja a la Navidad. Un nombre que el bot no entiende no se usa, y lo dice en el log.
+
 ## Texto propio alrededor del saludo
 
 `config/welcomes/-100123456789.plantilla.txt` cambia el mensaje entero de ese
