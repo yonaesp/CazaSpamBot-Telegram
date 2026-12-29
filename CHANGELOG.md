@@ -5,7 +5,7 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
-## Sin publicar · 2026-12-27 · Bienvenidas para cada fiesta, también las que cambian de día
+## v1.13.0 · 2026-12-29 · Bienvenidas para cada fiesta, también las que cambian de día
 
 - Las frases de temporada entienden fiestas que se mueven: Semana Santa, Carnaval, Año Nuevo chino, Día de la Madre y Black
   Friday. Se ponen por su nombre (`<chat_id>.pascua-7_pascua.txt`) y el bot calcula la fecha cada año.
