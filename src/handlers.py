@@ -69,6 +69,7 @@ from .detectors import reaction_farming as react_det
 from .detectors import tg_deeplink as tgdeep_det
 from .detectors import unicode_script as script_det
 from .detectors import url_blocklist as url_det
+from .detectors import web_spam as web_spam_det
 from .federation import ban_en_un_grupo, federate_ban, no_era_spam, unfederate_ban
 from .notifier import Notifier
 from .scoring import Decision, decide
@@ -2481,6 +2482,10 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     # `link_target.check_anuncio` (caso Elxufas, 20-oct-2026).
     hits.append(_sin_tumbar(lambda: link_target_det.check_anuncio(
         msg, msg_txt.text or msg_txt.caption or ""), "adult_link"))
+    # 3d-oct) Una web de una familia que solo se anuncia en el spam (casino, «nudify»,
+    # inversión falsa…): ban y reporte en los primeros mensajes; después suma (L89).
+    hits.append(_sin_tumbar(lambda: web_spam_det.check(
+        msg, is_first_msg=is_first, n_mensaje=msg_count), "web_spam"))
     # 3d-bis) Forward desde canal/bot en primer mensaje o primeros 3 min → ban directo
     seen_row_fwd = db.get_seen(chat_id, user.id)
     secs_since_first = None
@@ -3204,6 +3209,7 @@ _REPORTABLE_RULES = frozenset({
     "photos_batch_upload",        # fotos de perfil subidas en ráfaga = identidad robada
     "commercial_ad",              # anuncio comercial estructurado (multi-señal)
     "adult_link",                 # anuncio porno con enlace (2+ señales explícitas)
+    "web_spam",                   # casino, nudify, inversión falsa… (pedido del admin, 30-dic-2026)
 })
 
 # Score mínimo combinado para que un ban genere reporte oficial. Evita

@@ -186,7 +186,7 @@ def _entidades(texto):
     ents = [{"type": "mention", "offset": _utf16(texto[:m.start()]), "length": _utf16(m.group())}
             for m in re.finditer(r"@[A-Za-z0-9_]{4,}", texto)]
     ents += [{"type": "url", "offset": _utf16(texto[:m.start()]), "length": _utf16(m.group())}
-             for m in re.finditer(r"(?:https?://)?t\.me/\S+", texto)]
+             for m in re.finditer(r"https?://\S+[^\s.,;:!?)»]|t\.me/\S+", texto)]
     return ents
 
 
@@ -371,6 +371,14 @@ async def escenas(s: Sim) -> None:
         (25, _encuesta("¿Cuánto os costó el portátil?", "Menos de 500€", "Entre 500€ y 1000€", "Más de 1000€"))], None)
     await s.escena("Persona normal: encuesta de emojis y otra con @admin", c4, _nuevo(38, "Nuria Gil", "nuriag"), [
         (25, _encuesta("👍 o 👎", "👍👍👍", "👎👎👎")), (9, _encuesta("@admin ¿cambiamos las reglas?", "Sí", "No"))], None)
+
+    # Familias de webs que solo se anuncian en el spam (L89).
+    await s.escena("Recién llegado pega la web de un casino", c1, _nuevo(39, "Daniel Soto"), [
+        (40, "Bono de bienvenida 👉 https://1xbet-team.vip")], "ban")
+    await s.escena("Persona normal: pregunta cómo bloquear la web de un casino", c4, _nuevo(40, "Irene Lago", "irenelago"), [
+        (40, "Hola, al abrir Chrome me sale https://1xbet-team.vip todo el rato, ¿cómo lo quito?")], None)
+    await s.escena("Persona normal: comparte una web que se le parece", c4, _nuevo(41, "Pau Serra", "pauserra"), [
+        (40, "Para pasar archivos entre el móvil y el PC uso https://pairdrop.net y va genial")], None)
 
     await escenas_posts(s, c3)
     await escenas_listas(s, c4)

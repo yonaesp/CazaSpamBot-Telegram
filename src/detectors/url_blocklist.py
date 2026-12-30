@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 
 from telegram import Message, MessageEntity
 
+from .. import wordlists
 from ..i18n import t
 from . import Hit, trozo_entidad
 
@@ -21,6 +22,13 @@ def _iter_urls(msg: Message) -> list[str]:
     return urls
 
 
+def _acortadores() -> frozenset[str]:
+    """Los de `url_shorteners.txt`, que se suman a `URL_BLOCKLIST` (L89). Son nombres de
+    web, no regex: a lo que añade el admin en `custom/` se le quita el escapado."""
+    terminos = wordlists.load_terms("url_shorteners.txt", [])
+    return frozenset(x.replace("\\", "").strip().lower() for x in terminos)
+
+
 # Mencionar un bot de spam fichado (L55): 100, lo que pide un ban. No es regla dura:
 # un veterano que avisa «cuidado con @x_bot, es estafa» no cae (trust ≥ 70).
 BOT_FICHADO_SCORE = 100
@@ -35,6 +43,7 @@ def check(msg: Message, blocklist: list[str], is_first_msg: bool,
     lo apaga: un bot de moderación que cita a un spammer no es spam.
     """
     from .. import destinos
+    from .web_spam import pregunta_o_avisa
     if menciones and fichados:
         bots = destinos.bots_fichados_en((msg.text or "") + "\n" + (msg.caption or ""), fichados)
         if bots:
@@ -45,7 +54,13 @@ def check(msg: Message, blocklist: list[str], is_first_msg: bool,
                 payload={"bots": bots},
             )
     bad: list[str] = []
-    for raw in _iter_urls(msg):
+    enlaces = _iter_urls(msg)
+    acortadores = _acortadores() if enlaces else frozenset()
+    # El ban de quien anuncia un casino ficha su web, y el siguiente que preguntaba cómo
+    # quitársela de encima se llevaba 60 puntos y un silencio (simulador, L89). Solo webs:
+    # un canal de Telegram fichado no le «sale» a nadie en el navegador.
+    pregunta = bool(enlaces) and pregunta_o_avisa(msg.text or msg.caption)
+    for raw in enlaces:
         url = raw if "://" in raw else "https://" + raw
         if fichados:
             try:
@@ -54,7 +69,8 @@ def check(msg: Message, blocklist: list[str], is_first_msg: bool,
             except ValueError:
                 k = None
             if k and k in fichados:
-                bad.append(k)
+                if not (pregunta and "/" not in k):
+                    bad.append(k)
                 continue
         # removeprefix, NO lstrip: `lstrip("www.")` recibe un CONJUNTO de caracteres,
         # así que "wa.me" se convertía en "a.me" y "whatsapp.com" en "hatsapp.com".
@@ -64,7 +80,7 @@ def check(msg: Message, blocklist: list[str], is_first_msg: bool,
             host = (urlparse(url).netloc or "").lower().removeprefix("www.")
         except ValueError:
             continue
-        if any(host == d or host.endswith("." + d) for d in blocklist):
+        if host in acortadores or any(host == d or host.endswith("." + d) for d in blocklist):
             bad.append(host)
     if not bad:
         return Hit.none()

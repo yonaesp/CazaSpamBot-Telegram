@@ -5,8 +5,12 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
-## Sin publicar · 2026-12-30 · El aviso trae la prueba, aunque la persona la borre
+## Sin publicar · 2026-12-30 · Reconoce las webs de spam por su nombre, y el aviso trae la prueba
 
+- Nuevo detector: webs de familias que casi solo se anuncian en el spam. Casinos sin licencia, desnudos falsos con IA, inversión
+  falsa, porno e imitaciones de Telegram, Steam o Discord. En los primeros mensajes, ban y reporte a Telegram. Preguntar cómo
+  bloquear una de esas webs no cuenta. La lista se edita en `config/blacklist/spam_websites.txt`.
+- 28 acortadores de enlaces más, en `config/blacklist/url_shorteners.txt`.
 - Cuando alguien entra con un enlace privado en la bio, el aviso trae el enlace, la hora a la que se leyó y lo que dice de sí
   mismo ese grupo o canal. Si la persona lo quita después de entrar, tú sigues viendo la prueba.
 - Los canales que anuncian webs para «desnudar» fotos con IA se reconocen como spam.

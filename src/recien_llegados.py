@@ -652,7 +652,14 @@ async def revisar_destino_bio(context, db: DB, cfg: Config, chat_id: int, chat_t
         titulo = (destino.titulo if destino else "") or ""
         descripcion = (destino.descripcion if destino else "") or ""
         puntos, motivo, alfabeto = (hit.score, hit.reason, None) if hit else (0, None, None)
-        if not hit and titulo:
+        if not hit and destino is not None:
+            # Aquí también cuenta un casino: es la bio de quien acaba de entrar con solo un
+            # enlace privado, no el canal que comparte un veterano (L89).
+            from .detectors import web_spam
+            web = web_spam.en_texto(destino.texto, web_spam.FAMILIAS_PERFIL)
+            if web:
+                puntos, motivo = 100, t("reason.link_target_spam", title=titulo[:80] or web[0])
+        if not motivo and titulo:
             # El destino no se confiesa, pero su título está escrito en un alfabeto que
             # este grupo no permite: el mismo criterio que el nombre, la bio y el canal
             # personal, y aquí con un enlace privado delante (decisión del admin,

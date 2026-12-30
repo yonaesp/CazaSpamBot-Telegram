@@ -29,8 +29,8 @@ cuando solo queda el código. No hace falta leerlo entero, salta a lo que toques
 
 Bot de moderación antispam para Telegram, multi-grupo y federado, en producción 24/7.
 
-- **31.149 líneas** en `src/` (103 módulos), **28.824** en `tests/` (177 ficheros, 2737 tests).
-- **29 detectores**, tres capas de listas negras, clasificador propio, panel de ajustes
+- **31.383 líneas** en `src/` (104 módulos), **29.000** en `tests/` (178 ficheros, 2844 tests).
+- **30 detectores**, tres capas de listas negras, clasificador propio, panel de ajustes
   por chat, i18n con autodescubrimiento de idiomas.
 - Un solo proceso Python, una sola base SQLite, un contenedor Docker.
 
@@ -605,7 +605,7 @@ Prefijos registrados: `cfg:`, `pick:`, `verify:`, `prev:`, `flood:`, `abuse:`, `
 
 ## 10. Detección y listas
 
-### Los 29 detectores
+### Los 30 detectores
 
 Cada `check()` devuelve un `Hit(rule, score, reason, payload)`. Agrupados por lo que miran:
 
@@ -618,7 +618,7 @@ servicio, o el nombre y otro escaparate),
 `premium_new_link` (80), `dormant_bot_mention` (120).
 
 **Contenido**: `commercial_ad` (60+), `inline_buttons` (90), `external_mention_or_link` (40-130),
-`url_blocklist` (25-60), `tg_deeplink` (50-90), `non_allowed_script` (30-100), `contact_spam`
+`url_blocklist` (25-60), `web_spam` (60, y 150 en los primeros mensajes), `tg_deeplink` (50-90), `non_allowed_script` (30-100), `contact_spam`
 (80-90), `external_reply` (35-80), `emoji_only` (45-60), `forward_first_msg` (70-100),
 `first_msg_media` (70-140), `learned_similarity` (50-100).
 
@@ -628,7 +628,7 @@ servicio, o el nombre y otro escaparate),
 
 Más las reglas que no vienen de `detectors/`: `federation_known_ban` (999), `manual_admin_ban`
 (200), `flood_confirmed_bot` (200), `antiflood`, `warns_limit`, `via_bot_spam` y los timeouts de
-verificación. El inventario canónico son las 40 entradas de `rule_explain.KNOWN_RULES`, que se
+verificación. El inventario canónico son las 59 entradas de `rule_explain.KNOWN_RULES`, que se
 mantiene a mano y no derivado de los JSON a propósito: así añadir un detector obliga a pasar por
 ese fichero aunque el texto viva en otro sitio.
 
@@ -914,7 +914,7 @@ capturaba como error genérico y **el ban se perdía en silencio, sin reintento*
 
 ## 13. Tests
 
-**2737 tests en unos 40 segundos**, sin red ni base real. Cada detector tiene sus casos positivos y
+**2844 tests en unos 40 segundos**, sin red ni base real. Cada detector tiene sus casos positivos y
 negativos, con foco en los negativos: un falso positivo es peor que un falso negativo.
 
 Aparte de los tests de lógica, hay **tests meta que protegen invariantes del proyecto**. Cada uno

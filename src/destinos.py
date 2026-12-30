@@ -28,7 +28,7 @@ log = logging.getLogger(__name__)
 
 REGLAS_QUE_FICHAN = frozenset({
     "bio_spam", "cuenta_robada", "manual_review_ban", "link_target_spam", "adult_link",
-    "via_bot_referral",
+    "via_bot_referral", "web_spam",
 })
 
 # Plataformas donde cualquiera tiene su página: fichar el dominio marcaría a todos.

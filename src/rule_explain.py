@@ -41,6 +41,7 @@ KNOWN_RULES: frozenset[str] = frozenset({
     "tg_deeplink",
     "link_target_spam",
     "adult_link",
+    "web_spam",
     "non_allowed_script",
     "contact_spam",
     "offplatform_contact",
@@ -129,6 +130,9 @@ def _variante(rule: str, datos) -> str:
         return _con_datos("rule.first_msg_media.normal")
     if rule in ("jfm_fast", "jfm_too_fast") and isinstance(datos.get("delta_s"), (int, float)):
         return _con_datos(f"rule.{rule}.segundos", n=int(datos["delta_s"]))
+    if rule == "web_spam" and datos.get("familia"):
+        return _con_datos("rule.web_spam.familia", familia=t(f"web_spam.{datos['familia']}"),
+                          hosts=", ".join(datos.get("hosts") or [])[:120])
     if rule != "investment_scam":
         return ""
     if datos.get("multiplier") or datos.get("skeptic_flip"):

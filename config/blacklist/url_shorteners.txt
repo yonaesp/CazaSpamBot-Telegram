@@ -1,0 +1,32 @@
+# Acortadores de enlaces que esconden adónde llevan (regla `url_blocklist`). Se SUMAN a
+# los de `URL_BLOCKLIST` (.env). Una web por línea, tal cual, sin regex. Todos están en la
+# lista pública de acortadores de hagezi (GPL-3.0, 30-dic-2026).
+# Fuera a propósito, porque los usa gente normal: amzn.to, s.click.aliexpress.com, linktr.ee.
+clck.ru
+t.ly
+rb.gy
+surl.li
+tiny.cc
+s.id
+cutt.us
+gg.gg
+v.gd
+u.to
+lnk.ink
+urlz.fr
+da.gd
+shorter.me
+soo.gd
+alturl.com
+ulvis.net
+urlty.co
+hm.ru
+qrco.de
+shorturl.asia
+bitly.ws
+l8.nu
+2u.pw
+short.gy
+tinu.be
+acortar.link
+n9.cl

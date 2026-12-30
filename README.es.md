@@ -9,7 +9,7 @@
 [![python-telegram-bot](https://img.shields.io/badge/PTB-22.8-26A5E4?logo=telegram&logoColor=white)](https://python-telegram-bot.org/)
 [![Telethon](https://img.shields.io/badge/Telethon-1.44-blueviolet)](https://docs.telethon.dev/)
 [![Idiomas](https://img.shields.io/badge/idiomas-es%20%7C%20en%20%7C%20a%C3%B1ade%20el%20tuyo-orange)](src/locales/README.md)
-[![Tests](https://img.shields.io/badge/tests-2737%20passing-success)](#tests)
+[![Tests](https://img.shields.io/badge/tests-2844%20passing-success)](#tests)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 🌍 [**English**](README.md) · **Español**
@@ -82,7 +82,7 @@ La cuenta **no se delata**: leer una historia o un canal no cuenta como visualiz
 🌍 **Para cualquier comunidad.** Viene en español e inglés y otro idioma es un archivo JSON. Tú eliges qué alfabetos son normales en tu grupo.
 
 <details>
-<summary><b>🔍 Ver los 29 detectores</b></summary>
+<summary><b>🔍 Ver los 30 detectores</b></summary>
 
 <br>
 
@@ -93,6 +93,7 @@ La cuenta **no se delata**: leer una historia o un canal no cuenta como visualiz
 | `unicode_script` | Texto en un alfabeto que tu grupo no usa (`/config` ▸ Alfabetos permitidos) |
 | `external_mention` | Menciones y enlaces a otros grupos o canales (un @ mal escrito de un miembro no cuenta: el bot sugiere el bueno) |
 | `url_blocklist` | Acortadores de enlaces típicos del spam |
+| `web_spam` | Webs de familias que casi solo se anuncian en el spam: casinos sin licencia, desnudos falsos con IA, inversión falsa, porno e imitaciones de Telegram, Steam o Discord. Preguntar cómo bloquearlas no cuenta |
 | `tg_deeplink` | Enlaces `tg://` de phishing |
 | `link_target` | El enlace lleva a un chat que se anuncia como spam |
 | `commercial_ad` | Anuncios: sueldos, «trabaja desde casa», software pirata, «escríbeme por privado» |
@@ -426,7 +427,7 @@ Contarnos que baneó a alguien legítimo vale tanto como el código: [CONTRIBUTI
 ## 🧪 Tests
 
 ```bash
-.venv/bin/python -m pytest tests/ -q     # 2737 tests
+.venv/bin/python -m pytest tests/ -q     # 2844 tests
 ```
 
 Cada detector tiene tests de lo que debe cazar **y de lo que no**, con casos reales. Un falso positivo es peor que un falso negativo.

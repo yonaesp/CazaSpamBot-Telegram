@@ -94,6 +94,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L86](#l86) · «Ir al mensaje» llevaba a un mensaje borrado, y el sticker no se veía
 - [L87](#l87) · Bienvenidas para cada fiesta: las que se mueven, y el calendario chino que se equivoca
 - [L88](#l88) · El enlace que ya no está: la prueba va dentro del aviso, y las webs de «nudify»
+- [L89](#l89) · Familias de webs de spam: por el nombre, y medidas contra el millón más visitado
 
 ---
 
@@ -2511,3 +2512,35 @@ las otras 73 acabaron baneadas y ninguna readmitida.
 
 **La regla.** Un aviso que pide decidir lleva dentro todo lo que el bot leyó para dudar. Lo que está en el perfil de otro puede
 desaparecer antes de que se mire. Tests: `tests/test_nudify_l88.py`; escenas «Bio con un enlace privado» en el simulador.
+
+---
+
+<a id="l89"></a>
+## L89 · Familias de webs de spam: por el nombre, y medidas contra el millón más visitado
+
+**El encargo** (30-dic-2026). El admin, tras el caso de «Aprovechen» (L88): «Revisa que más webs suelen ser spam para así ampliar el
+conocimiento del bot». Para un recién llegado eligió «Ban directo», y añadió: «además del ban directo reporte de spam automático».
+
+**Lo que dijeron los datos.** Entre todos los baneados solo había una docena de webs distintas, y cada una salía una vez. Una lista de cien mil
+dominios no habría cazado nada: lo que se repite es la familia, y se lee en el nombre (`1xbet-team.vip`, `keno.great-site.net`,
+`binance-capital.com`). El 4 de junio, `1xbet-team.vip` solo costó una expulsión, y fue por escribir deprisa: la web no sumó nada.
+
+**El arreglo.** `web_spam.py` y `spam_websites.txt`: cinco familias por el nombre de la web. 150 puntos en los primeros mensajes (ban y reporte:
+`_REPORT_MIN_SCORE` es 150) y 60 después. También en la bio (+45) y en la descripción del canal enlazado. Y 28 acortadores más.
+
+**La trampa.** Los trozos «obvios» marcan webs normales. Medidos contra Tranco (el millón más visitado): `airdrop` marcaba pairdrop.net, que
+en un grupo de Windows se recomienda; `undress`, thelaundress.com; `xvideo`, jeuxvideo.com y nflxvideo.net; `erome`, aeromexico.com (y ese
+trozo ya estaba en `adult_domains.txt`, donde no decide solo); `sexcam`, un club de fotografía de Wessex; `1win`, win11windows; `porn`, una línea
+de ayuda a víctimas. Anclados, lo que marcan en el millón es lo que dicen ser. Sobre lo guardado en la base, 37.122 filas: 0 de gente normal.
+
+**Dónde no.** Casino no cuenta en `link_target`, que es regla dura: muchos canales de fútbol llevan en la descripción a su patrocinador, y
+compartirlo no puede costarle el ban a un veterano. El porno no cuenta en la bio: tener OnlyFans no es ser spam. Y preguntar cómo bloquear una de
+estas webs, o si es fiable, no puntúa (L24).
+
+**Lo que vio el simulador.** Solo marcaba como enlace los `t.me`, así que las escenas con una web cualquiera pasaban sin probar nada. Corregido,
+salió un falso positivo: el ban del que anuncia un casino ficha su web (`destinos`), y el siguiente que preguntaba «me sale todo el rato, ¿cómo lo
+quito?» se llevaba 60 puntos de `url_blocklist` y un silencio. Preguntar por una web fichada ya no cuenta; un canal `t.me` fichado, sí.
+
+**Límites.** Por el nombre se reconoce el 45 % de la lista de juego de hagezi y el 15 % de la de porno: quien se llame «lucky-river.com» pasa. No
+se empaqueta ninguna lista entera: serían 70.000 líneas que caducan en días para una docena de casos en siete meses.
+Tests: `tests/test_web_spam_l89.py`; escenas en el simulador.

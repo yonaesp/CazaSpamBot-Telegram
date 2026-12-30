@@ -9,7 +9,7 @@
 [![python-telegram-bot](https://img.shields.io/badge/PTB-22.8-26A5E4?logo=telegram&logoColor=white)](https://python-telegram-bot.org/)
 [![Telethon](https://img.shields.io/badge/Telethon-1.44-blueviolet)](https://docs.telethon.dev/)
 [![Languages](https://img.shields.io/badge/languages-es%20%7C%20en%20%7C%20add%20yours-orange)](src/locales/README.md)
-[![Tests](https://img.shields.io/badge/tests-2737%20passing-success)](#tests)
+[![Tests](https://img.shields.io/badge/tests-2844%20passing-success)](#tests)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 🌍 **English** · [**Español**](README.es.md)
@@ -82,7 +82,7 @@ The account **doesn't give itself away**: reading a story or a channel doesn't c
 🌍 **For any community.** Ships in Spanish and English, and another language is one JSON file. You choose which alphabets are normal in your group.
 
 <details>
-<summary><b>🔍 See the 29 detectors</b></summary>
+<summary><b>🔍 See the 30 detectors</b></summary>
 
 <br>
 
@@ -93,6 +93,7 @@ The account **doesn't give itself away**: reading a story or a channel doesn't c
 | `unicode_script` | Text in an alphabet your group doesn't use (`/config` ▸ Allowed alphabets) |
 | `external_mention` | Mentions and links to other groups or channels (a member's mistyped @ doesn't count: the bot suggests the right one) |
 | `url_blocklist` | Link shorteners typical of spam |
+| `web_spam` | Websites of kinds seen almost only in spam: unlicensed casinos, fake AI nudes, fake investments, porn and imitations of Telegram, Steam or Discord. Asking how to block one does not count |
 | `tg_deeplink` | Phishing `tg://` links |
 | `link_target` | The link leads to a chat that advertises itself as spam |
 | `commercial_ad` | Ads: salaries, "work from home", pirated software, "DM me" |
@@ -427,7 +428,7 @@ Telling us about a legitimate member it banned is as useful as code: [CONTRIBUTI
 ## 🧪 Tests
 
 ```bash
-.venv/bin/python -m pytest tests/ -q     # 2737 tests
+.venv/bin/python -m pytest tests/ -q     # 2844 tests
 ```
 
 Every detector has tests for what it must catch **and what it must not**, built from real cases. A false positive is worse than a false negative.

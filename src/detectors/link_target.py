@@ -228,8 +228,10 @@ def check(destino) -> Hit:
     texto = unicodedata.normalize("NFKC", getattr(destino, "texto", "") or "")
     if not texto.strip():
         return Hit.none()
+    from . import web_spam
     if (not _keywords_re().search(texto) and not promesa_de_rentabilidad(texto)
-            and emojis_sexuales(texto) < 2):
+            and emojis_sexuales(texto) < 2
+            and not web_spam.en_texto(texto, web_spam.FAMILIAS_DESTINO)):
         return Hit.none()
     titulo = (getattr(destino, "titulo", "") or texto)[:80]
     return Hit(

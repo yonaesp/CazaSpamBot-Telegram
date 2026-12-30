@@ -1,0 +1,41 @@
+# Familias de webs que solo se anuncian en el spam (regla `web_spam`).
+#
+# Una por línea: `familia: regex`. El regex se busca dentro del NOMBRE de la web
+# (`promo.1xbet-team.vip`), en minúsculas, nunca en el texto del mensaje ni en la ruta.
+# Familias: nudify, casino, cripto, suplantacion, adulto. Usa (?:...) no (...).
+#
+# Antes de añadir una, mídela contra una lista de webs normales (Tranco, el millón más
+# visitado). Los trozos «obvios» fallan (30-dic-2026): `airdrop` marca pairdrop.net,
+# `undress` thelaundress.com, `xvideo` jeuxvideo.com, `erome` aeromexico.com, `sexcam` wessexcameraclub y `1win`
+# win11windows. Por eso van anclados. Al cambiar este archivo hay que reiniciar el bot.
+
+# --- «Desnudar» fotos con IA (marcas: demandas de San Francisco y contra ClothOff) ---
+nudify: nudif(?:y|ier|ies)|(?<![a-z])deep-?nudes?|clothoff|draw-?nudes?
+nudify: ai-?undress|undress(?:er|ing)?-?(?:ai|app|her|him|any|baby|bot|photo|online|love)
+nudify: (?<![a-z-])undress(?:er|ing)?\.(?!ru$|com$)[a-z]+$|(?<![a-z])ai-?nudes?(?![a-z])
+
+# --- Casinos y apuestas sin licencia, con sus espejos ---
+casino: casino
+casino: 1x-?bet|(?<![a-z0-9])1win(?!d|ter)|mostbet|melbet|888starz|parimatch|betwinner|megapari|1xslots?
+casino: (?<![a-z])pin-?up[-.]?(?:bet|kz|az)|roobet|rollbit|bitstarz|(?<!\d)22bet|(?<![a-z0-9])stake\d+\.
+casino: vulkan-?(?:vegas|bet|club)|(?<![a-z])leonbets?(?![a-z])|(?<![a-z])bc-?game(?![a-z])
+# Subdominio de un alojamiento gratuito (casos reales: keno.great-site.net, baccarat.great-site.net).
+casino: ^(?:keno|baccarat|roulette|slots?)\.(?:great-site\.net|rf\.gd|42web\.io|pages\.dev|vercel\.app|netlify\.app|web\.app)$
+
+# --- Cripto e inversión falsas: la marca con un gancho, o el gancho con la moneda ---
+cripto: (?:binance|coinbase|bybit|okx|metamask|trust-?wallet|ledger|kraken|bitget|kucoin|uniswap|pancakeswap)-?(?:capital|invest\w*|profits?|bonus|claims?|airdrops?|rewards?|gifts?|promo|verif\w*|trade|connect|earn|vip)(?![a-z])
+cripto: (?:claim|free|get|token|crypto)-?airdrops?|(?<!p)airdrops?-?(?:claim|token|crypto|free|bonus)
+cripto: (?:crypto|btc|bitcoin|eth|usdt|token|coin)-?(?:giveaway|doubler?|claims?|gifts?)(?![a-z])|(?<![a-z])claim-?(?:crypto|token|btc|eth|usdt)
+cripto: (?:fx|forex|crypto|btc|bitcoin|usdt|invest(?:ment)?s?|binary)-?(?:profits?|earnings?|miners?|mining|options?)(?![a-z])|cloud-?min(?:ing|er)
+
+# --- Imitaciones de Telegram, Steam y Discord, y ayudas públicas falsas ---
+suplantacion: (?:0auth|oauth|premium|gifts?|stars|login|verify|auth)-telegram|telegram-?(?:premium|gifts?|login|auth|verif\w*|stars?|nitro|bonus|free)(?![a-z])
+suplantacion: telegrarn|teiegram|te1egram|telegramn
+suplantacion: disc0rd|dlscord|d1scord|discorcl|discord(?:app)?-?(?:nitro|gifts?|free|verif\w*|login|promo|airdrop)(?![a-z])
+suplantacion: stearn(?:com|pow)|steamcorn|steamcomm?un+(?!ity)|steamcomun|steamcommunity[a-z-]|steam-?(?:nitro|promo|gift)(?![a-z])
+# Caso real (25-ago-2026): miesec2026-reclamar.up.railway.app, una ayuda del gobierno falsa.
+suplantacion: (?:^|[-.])(?:reclam(?:ar|e|a)|bonos?|subsidios?)[-.\d][a-z0-9.-]*(?:railway\.app|pages\.dev|vercel\.app|netlify\.app|web\.app|firebaseapp\.com|onrender\.com|great-site\.net)$
+
+# --- Porno (solo cuenta en los mensajes, no en la bio ni en la descripción de un canal) ---
+adulto: (?<!revenge)(?<!od)porn(?!ic(?![a-z]))|(?<![a-z])xvideos?(?![a-z])|xnxx|xhamster|(?<![a-z])hentai|(?<![a-z])nsfw
+adulto: (?<![a-z])erome(?![a-z])|fapello|chaturbate|stripchat|bongacams|livesex|(?<![a-z])sexc(?:ams?|hat)(?![a-z])|camgirl|onlyfans
