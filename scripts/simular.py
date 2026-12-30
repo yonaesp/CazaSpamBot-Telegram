@@ -415,7 +415,7 @@ async def escenas_posts(s: Sim, cid: int) -> None:
     """Los «Posts» del perfil (L52): entra y no escribe nada; lo que cuenta es lo que
     tiene fijado en el perfil. Telethon está apagado en la simulación, así que aquí
     se imitan las dos lecturas que haría (perfil y posts) y nada más."""
-    from src import posts_reader, user_signals
+    from src import link_reader, posts_reader, user_signals
     from src import recien_llegados as rl
     posts_de = {
         # ZERO (1-nov-2026): pies y OCR reales, recortados.
@@ -447,6 +447,7 @@ async def escenas_posts(s: Sim, cid: int) -> None:
         s.db.cas_store(_nuevo(i, "")["id"], 1)
     fetch_real, leer_real, espera_real = user_signals.fetch, posts_reader.leer, rl._ESPERA_JOIN_S
     reporter_real = s.app.bot_data["reporter"]
+    destino_real = link_reader.leer
 
     async def fetch(client, user_id, **kw):
         return user_signals.UserSignals(user_id=user_id, photo_count=1, bio=bios.get(user_id),
@@ -475,7 +476,27 @@ async def escenas_posts(s: Sim, cid: int) -> None:
             accion, detalle = s.accion(cid, u["id"], t0)
             _comprueba(s, f"{nombre}: {accion or 'nada'}{f' [{detalle}]' if detalle else ''}"
                           f" (se esperaba {esperada or 'nada'})", accion == esperada)
+        # La bio con solo un enlace privado (L88): decide lo que dice el destino.
+        for i, nombre, descripcion, esperada in (
+                (57, "Pepe", "https://link.nudify.example/?r=Abc123", "ban"),
+                (58, "Lucía", "Fotos de la familia", None)):
+            print(f"\n== Bio con un enlace privado: {nombre} entra y no escribe ==")
+
+            async def leer_destino(context, urls, _desc=descripcion, **kw):
+                return link_reader.Destino("Aprovechen", _desc, urls[0])
+
+            link_reader.leer = leer_destino
+            u = _nuevo(i, nombre, None)
+            bios[u["id"]] = f"https://t.me/+AbCdEfGhIj{i}"
+            t0, antes = RELOJ[0], len(LLAMADAS)
+            await s.entra(cid, u)
+            await asyncio.sleep(0.6)
+            _detalle_llamadas(LLAMADAS[antes:])
+            accion, detalle = s.accion(cid, u["id"], t0)
+            _comprueba(s, f"{nombre}: {accion or 'nada'}{f' [{detalle}]' if detalle else ''}"
+                          f" (se esperaba {esperada or 'nada'})", accion == esperada)
     finally:
+        link_reader.leer = destino_real
         user_signals.fetch, posts_reader.leer, rl._ESPERA_JOIN_S = fetch_real, leer_real, espera_real
         s.app.bot_data["reporter"] = reporter_real
 

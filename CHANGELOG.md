@@ -5,6 +5,12 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
+## Sin publicar · 2026-12-30 · El aviso trae la prueba, aunque la persona la borre
+
+- Cuando alguien entra con un enlace privado en la bio, el aviso trae el enlace, la hora a la que se leyó y lo que dice de sí
+  mismo ese grupo o canal. Si la persona lo quita después de entrar, tú sigues viendo la prueba.
+- Los canales que anuncian webs para «desnudar» fotos con IA se reconocen como spam.
+
 ## v1.13.0 · 2026-12-29 · Bienvenidas para cada fiesta, también las que cambian de día
 
 - Las frases de temporada entienden fiestas que se mueven: Semana Santa, Carnaval, Año Nuevo chino, Día de la Madre y Black

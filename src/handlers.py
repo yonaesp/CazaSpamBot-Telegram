@@ -4446,13 +4446,15 @@ def _cas_conocido(db: DB, cfg: Config, user_id: int) -> int:
         return 0
 
 
-async def _revision_humana(context, db: DB, cfg: Config, chat, user, motivos, sig=None) -> None:
+async def _revision_humana(context, db: DB, cfg: Config, chat, user, motivos, sig=None,
+                           detalle: str = "") -> None:
     """Revisión humana de una lista externa (CAS con 1 infracción, o lols/CAS sobre un
     veterano): al privado con los botones de sospechosos. Antes solo quedaba una fila
     `noop` y nadie la veía: 49 así, y 6 acabaron baneados después (decisión del admin
     tras la auditoría del 7-nov-2026, L57). Nunca lanza."""
     try:
-        await verification._send_suspicious_review(context, db, cfg, chat, user, motivos, sig)
+        await verification._send_suspicious_review(context, db, cfg, chat, user, motivos, sig,
+                                                   detalle=detalle)
     except Exception as exc:  # noqa: BLE001
         log.warning("revisión humana: no se pudo avisar de user=%s: %s", getattr(user, "id", "?"), exc)
 

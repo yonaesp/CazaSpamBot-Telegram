@@ -107,7 +107,7 @@ CITAS = {
     "hdl.trust_notice_dm": "text", "hdl.review_dm": "text", "hdl.ocr_review_dm": "texto",
     "hdl.tn_corregido": "antes", "tb.manual_delete": "content", "tb.manual_delete_item": "content",
     "alert.body": "preview", "robada.aviso_dm_imagen": "bio", "auto.prop_dm": "texto",
-    "sample.ack_group": "text", "scanuser.first_msg": "text",
+    "sample.ack_group": "text", "scanuser.first_msg": "text", "review.bio_destino": "texto",
 }
 
 

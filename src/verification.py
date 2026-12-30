@@ -1007,9 +1007,11 @@ def build_review_times_keyboard(db: DB, chat_id: int, user_id: int) -> InlineKey
     return InlineKeyboardMarkup(rows)
 
 
-async def _send_suspicious_review(context, db, cfg, chat, user, reasons, sig) -> None:
+async def _send_suspicious_review(context, db, cfg, chat, user, reasons, sig,
+                                  detalle: str = "") -> None:
     """Modo revisión: avisa al admin (DM o canal) de un sospechoso que ha ENTRADO,
-    con botones Permitir / Banear. El user ya está dentro (permitido por defecto)."""
+    con botones Permitir / Banear. El user ya está dentro (permitido por defecto).
+    `detalle`: HTML ya montado que va tras el motivo (la prueba que se leyó)."""
     if not cfg.admin_notify_chat_id:
         return
     # El nombre visible además del @: es lo primero que delata a un perfil que anuncia
@@ -1034,6 +1036,7 @@ async def _send_suspicious_review(context, db, cfg, chat, user, reasons, sig) ->
         + t("review.user", uid=user.id,
             label=enlaces.al_perfil(user.id, html.escape(label), user.username)) + "\n"
         + t("review.reason", reasons=html.escape(reasons_str))
+        + (f"\n{detalle}" if detalle else "")
         + f"{extra}\n\n"
         + t("review.footer")
     )

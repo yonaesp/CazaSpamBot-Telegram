@@ -59,6 +59,15 @@ _DEFAULT_LINK_TARGET_KEYWORDS = [
     # --- Reclamo de canal de spam genérico ---
     r"\bcuentas\s+(?:premium|hackeadas)\s+gratis\b",
     r"\btarjetas\s+(?:clonadas|robadas)\b",
+    # --- Webs que «desnudan» fotos con IA (29-dic-2026, «Aprovechen», L88) ---
+    r"nudif(?:y|ier|ies|ying)",
+    r"deep\s?nudes?\b",
+    r"\bclothoff\b",
+    r"\bundress(?:ing|er)?[\s_.-]{0,3}(?:ai|app|bot|her|him|any\w*|girls?|photos?|pics?)\b",
+    r"\bai[\s_.-]{0,3}undress",
+    r"\b(?:desnud(?:a|ar|amos)|desvist(?:e|a)|desvestir)\s+(?:a\s+)?(?:las?\s+|una?\s+|tus?\s+)?(?:fotos?|im[aá]genes|chicas?|mujer(?:es)?|cualquiera?|personas?|amigas?|compañeras?|famosas?)\b",
+    r"\bquitar?\s+la\s+ropa\s+(?:a|de)\s+(?:las?\s+|una?\s+|tus?\s+)?(?:fotos?|im[aá]genes|chicas?|mujer(?:es)?|cualquiera?|personas?|amigas?|compañeras?|famosas?)\b",
+    r"\bdesnud[oa]s?\s+(?:con|por)\s+(?:la\s+)?(?:ia|ai|inteligencia\s+artificial)\b",
 ]
 
 
@@ -95,6 +104,7 @@ _DEFAULT_ADULT_EXPLICIT = [
 _DEFAULT_ADULT_DOMAINS = [
     "porn", "nsfw", "xxx", "hentai", "nude", "xvideo", "xnxx", "erome", "fapello",
     "onlyfans", "xhamster", "chaturbate", "stripchat", "bongacams",
+    "nudify", "deepnude", "undress", "clothoff",
 ]
 _EMOJI_18 = "\U0001F51E"  # 🔞: va aparte porque no es letra y el envoltorio no lo casaría
 _URL_EN_TEXTO_RE = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
@@ -214,7 +224,8 @@ def check(destino) -> Hit:
     """Juzga un `link_reader.Destino`. Sin destino legible no dispara."""
     if destino is None:
         return Hit.none()
-    texto = getattr(destino, "texto", "") or ""
+    # NFKC: «𝐍𝐮𝐝𝐢𝐟𝐲» se lee igual que «Nudify».
+    texto = unicodedata.normalize("NFKC", getattr(destino, "texto", "") or "")
     if not texto.strip():
         return Hit.none()
     if (not _keywords_re().search(texto) and not promesa_de_rentabilidad(texto)

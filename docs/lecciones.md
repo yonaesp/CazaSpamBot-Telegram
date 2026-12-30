@@ -93,6 +93,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L85](#l85) · CAS redirigía a otra web y el vigía se callaba
 - [L86](#l86) · «Ir al mensaje» llevaba a un mensaje borrado, y el sticker no se veía
 - [L87](#l87) · Bienvenidas para cada fiesta: las que se mueven, y el calendario chino que se equivoca
+- [L88](#l88) · El enlace que ya no está: la prueba va dentro del aviso, y las webs de «nudify»
 
 ---
 
@@ -2482,3 +2483,31 @@ publicadas.
 
 **La regla.** Un nombre de fichero que no se entiende se dice en el log: un `pascuas_pascuas.txt` callado es una fiesta que no sale y
 nadie sabe por qué. Tests: `tests/test_festivos_l87.py`, que también mira los ficheros puestos en esta instalación.
+
+---
+
+<a id="l88"></a>
+## L88 · El enlace que ya no está: la prueba va dentro del aviso, y las webs de «nudify»
+
+**El caso** (29-dic-2026, Domótica). «Pepe» entró a las 23:16 con la bio en un solo enlace privado. El bot leyó el destino, lo dio por limpio
+y mandó el aviso de revisión: «lleva a «Aprovechen»; decide tú». Pasó la verificación en 2 minutos y escribió «Holi». A las 03:17 el admin
+abrió el perfil: «No veo ese enlace, lo ha quitado?». La bio estaba vacía, vista desde dos cuentas distintas.
+
+**Qué era.** Un canal de 52 suscriptores cuya descripción era un enlace de referido a una web de «nudify» (desnudar con IA la foto de
+alguien). El bot tenía esa descripción delante y falló dos veces:
+1. «Nudify» no estaba en ninguna lista.
+2. El aviso citaba solo el título, que no dice nada. La prueba se quedó en el bot, y ni siquiera en la base: solo se guardaba el título.
+
+**El arreglo.** El vocabulario, en `link_target_keywords.txt` (y sus dominios en `adult_domains.txt`). Y el aviso trae el enlace, la hora a la
+que se leyó, «si ya no lo ves en su bio, lo ha quitado» y la descripción del destino en una cita. La descripción se guarda también en el
+payload (`destino_desc`), para poder medir la próxima vez.
+
+**Lo que no se hizo.** La marca no va en `adult_explicit.txt`: «¿cómo bloqueo nudify.… en el router?» lleva la palabra y el dominio, y habría
+sido ban por preguntar. «Desnudar» solo cuenta con su objeto detrás («desnuda a cualquier chica»): «la IA desnuda sus límites» es normal.
+Tampoco se banea por tener solo un enlace privado: decide el admin, como hasta ahora.
+
+**Medido.** Los patrones nuevos, 0 coincidencias en los 10.701 textos guardados. Y de las 74 cuentas vistas con un enlace privado en la bio,
+las otras 73 acabaron baneadas y ninguna readmitida.
+
+**La regla.** Un aviso que pide decidir lleva dentro todo lo que el bot leyó para dudar. Lo que está en el perfil de otro puede
+desaparecer antes de que se mire. Tests: `tests/test_nudify_l88.py`; escenas «Bio con un enlace privado» en el simulador.

@@ -605,6 +605,25 @@ async def revisar_posts_aparte(context, chat, user, sig, client, via: str = "joi
 # Regla de la fila `noop` que deja la revisión: sirve de traza y de «ya avisado».
 REGLA_REVISION_BIO = "bio_enlace_privado"
 
+# Cuánto de la descripción del destino cabe en el aviso (Telegram la limita a 255).
+_MAX_DESCRIPCION = 500
+
+
+def _detalle_enlace_bio(url: str, destino) -> str:
+    """El enlace, cuándo se leyó y lo que dice el destino, para el aviso de revisión.
+
+    La prueba tiene que ir en el aviso: el 29-dic-2026 la cuenta quitó el enlace al
+    entrar, el admin abrió el perfil cuatro horas después y no vio nada, y el aviso
+    solo citaba el título («Aprovechen»), que no decía de qué iba (L88).
+    """
+    import html
+    from . import fechas
+    lineas = [t("review.bio_enlace", enlace=html.escape(url), cuando=fechas.cuando(time.time()))]
+    descripcion = ((getattr(destino, "descripcion", "") or "") if destino else "").strip()
+    if descripcion:
+        lineas.append(t("review.bio_destino", texto=html.escape(descripcion[:_MAX_DESCRIPCION])))
+    return "\n".join(lineas)
+
 
 async def revisar_destino_bio(context, db: DB, cfg: Config, chat_id: int, chat_title: str | None,
                               user, bio: str | None, via: str) -> bool:
@@ -631,6 +650,7 @@ async def revisar_destino_bio(context, db: DB, cfg: Config, chat_id: int, chat_t
             return False                 # lleva a uno de nuestros grupos
         hit = link_target.check(destino)
         titulo = (destino.titulo if destino else "") or ""
+        descripcion = (destino.descripcion if destino else "") or ""
         puntos, motivo, alfabeto = (hit.score, hit.reason, None) if hit else (0, None, None)
         if not hit and titulo:
             # El destino no se confiesa, pero su título está escrito en un alfabeto que
@@ -649,6 +669,7 @@ async def revisar_destino_bio(context, db: DB, cfg: Config, chat_id: int, chat_t
                      user.id, chat_id, titulo[:80],
                      f"en otro alfabeto ({alfabeto})" if alfabeto else "SPAM", via)
             payload = {"bio_preview": bio[:200], "destino": titulo[:200],
+                       "destino_desc": descripcion[:200] or None,
                        "url": getattr(destino, "url", None), "via": via}
             if alfabeto:
                 payload["destino_alfabeto"] = alfabeto
@@ -671,6 +692,7 @@ async def revisar_destino_bio(context, db: DB, cfg: Config, chat_id: int, chat_t
             chat_id=chat_id, user_id=user.id, username=user.username, message_id=None,
             rule=REGLA_REVISION_BIO, action="noop", score=40, mode=cfg.mode,
             payload={"bio_preview": bio[:200], "destino": titulo[:200] or None,
+                     "destino_desc": descripcion[:200] or None,
                      "via": via, "would_be": "review"},
         )
         motivo = (("bio_enlace_privado", {"destino": titulo[:80]}) if titulo
@@ -678,7 +700,8 @@ async def revisar_destino_bio(context, db: DB, cfg: Config, chat_id: int, chat_t
         from types import SimpleNamespace
         await _revision_humana(
             context, db, cfg, SimpleNamespace(id=chat_id, title=chat_title or db.titulo_chat(chat_id)),
-            user, [motivo])
+            user, [motivo],
+            detalle=_detalle_enlace_bio(getattr(destino, "url", None) or f"https://t.me/+{codigos[0]}", destino))
         return False
     except Exception as exc:  # noqa: BLE001 — nunca frena la entrada ni el repaso
         log.warning("revisar_destino_bio: fallo con user=%s: %s", getattr(user, "id", "?"), exc)

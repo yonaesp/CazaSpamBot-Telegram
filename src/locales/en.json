@@ -9,6 +9,8 @@
   "review.user": "👤 {label} (<code>{uid}</code>)",
   "review.reason": "🚩 Reason: {reasons}",
   "review.reason_default": "dubious profile",
+  "review.bio_enlace": "🔗 {enlace}\n🕐 Read on {cuando}. If you no longer see it in their bio, they removed it.",
+  "review.bio_destino": "📄 What that group or channel says:\n<blockquote expandable>{texto}</blockquote>",
   "review.footer": "<i>They are already INSIDE the group (allowed by default). Check their profile and decide.</i>",
   "review.allowed": "\n\n✅ <b>Allowed.</b>",
   "review.banned": "\n\n🔨 <b>Banned</b> ({n} group/s).",

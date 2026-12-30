@@ -9,6 +9,8 @@
   "review.user": "👤 {label} (<code>{uid}</code>)",
   "review.reason": "🚩 Motivo: {reasons}",
   "review.reason_default": "perfil dudoso",
+  "review.bio_enlace": "🔗 {enlace}\n🕐 Leído el {cuando}. Si ya no lo ves en su bio, lo ha quitado.",
+  "review.bio_destino": "📄 Lo que pone ese grupo o canal:\n<blockquote expandable>{texto}</blockquote>",
   "review.footer": "<i>Ya está DENTRO del grupo (permitido por defecto). Revisa su perfil y decide.</i>",
   "review.allowed": "\n\n✅ <b>Permitido.</b>",
   "review.banned": "\n\n🔨 <b>Baneado</b> ({n} grupo/s).",

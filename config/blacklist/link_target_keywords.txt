@@ -42,3 +42,18 @@
 # Suelto NO: «remedios caseros», «pan casero».
 \bcaseros?\b[\s/|,·+-]{0,3}\b(?:exclusivos?|filtrados?|wild|xxx|hot|calientes?|amateur|leaks?)\b
 \b(?:exclusivos?|filtrados?|xxx|hot|calientes?)\b[\s/|,·+-]{0,3}\bcaseros?\b
+
+# --- Webs y bots que «desnudan» fotos con IA («nudify») ---
+# Caso real (29-dic-2026, Domótica): bio con solo un enlace privado a «Aprovechen», un
+# canal cuya descripción era un enlace de referido a una web de estas. La marca va aquí
+# y no en adult_explicit.txt: en un grupo se puede preguntar cómo bloquearlas, pero
+# nadie las pone en la descripción de su canal sin anunciarlas. «Desnudar» solo con su
+# objeto detrás: «la IA desnuda sus límites» es una frase normal.
+nudif(?:y|ier|ies|ying)
+deep\s?nudes?\b
+\bclothoff\b
+\bundress(?:ing|er)?[\s_.-]{0,3}(?:ai|app|bot|her|him|any\w*|girls?|photos?|pics?)\b
+\bai[\s_.-]{0,3}undress
+\b(?:desnud(?:a|ar|amos)|desvist(?:e|a)|desvestir)\s+(?:a\s+)?(?:las?\s+|una?\s+|tus?\s+)?(?:fotos?|im[aá]genes|chicas?|mujer(?:es)?|cualquiera?|personas?|amigas?|compañeras?|famosas?)\b
+\bquitar?\s+la\s+ropa\s+(?:a|de)\s+(?:las?\s+|una?\s+|tus?\s+)?(?:fotos?|im[aá]genes|chicas?|mujer(?:es)?|cualquiera?|personas?|amigas?|compañeras?|famosas?)\b
+\bdesnud[oa]s?\s+(?:con|por)\s+(?:la\s+)?(?:ia|ai|inteligencia\s+artificial)\b
