@@ -502,8 +502,9 @@ async def _leer_y_juzgar(db: DB, cfg: Config, msg, user, datos: bytes,
 
     `agotada` = Tesseract no acabó a tiempo y no hay hits: no se sabe qué pone.
     """
-    from . import ocr
-    if _sticker_fijo(msg):
+    from . import ocr, ocr_prueba
+    es_sticker = bool(_sticker_fijo(msg))
+    if es_sticker:
         chino, agotada = await ocr.leer_sticker(datos)
         hit = _sticker_en_otro_alfabeto(db, cfg, msg, chino, primero, n_mensaje)
         if hit or agotada:
@@ -529,7 +530,10 @@ async def _leer_y_juzgar(db: DB, cfg: Config, msg, user, datos: bytes,
                      user.id, len(texto2))
             if sum(h.score for h in hits2 if h) > puntos or not texto:
                 texto, hits = texto2, hits2
-    return texto, hits, agotada and not any(hits)
+    agotada = agotada and not any(hits)
+    if not es_sticker:
+        ocr_prueba.guardar(msg.chat_id, msg.message_id, user.id, datos, texto, hits, agotada)
+    return texto, hits, agotada
 
 
 async def _reintentar_imagen_aparte(context, db: DB, cfg: Config, msg, user,

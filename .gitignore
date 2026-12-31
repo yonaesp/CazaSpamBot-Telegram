@@ -77,3 +77,6 @@ traffic/
 .update.lock
 .update-failed
 update.log
+
+# Prueba del OCR nuevo (L91): librerías, modelos y guiones solo de este servidor.
+/ocr_prueba/

@@ -1,6 +1,6 @@
 # CazaSpamBot — Bot Antispam Telegram
 
-Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~31.800 LOC en `src/`, Podman, **2868 tests**, 30 detectores (un módulo cada uno en `src/detectors/`).
+Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~31.800 LOC en `src/`, Podman, **2872 tests**, 30 detectores (un módulo cada uno en `src/detectors/`).
 
 > **Estado: PRODUCCIÓN.** No es un esqueleto. Cualquier cambio afecta grupos reales con miles de usuarios. **Investiga > Confirma > Actúa.**
 
@@ -104,6 +104,7 @@ Todo el texto que ve el usuario vive en `src/locales/<código>.json` (`es.json` 
 - **La foto de una pantalla** (L68): si la primera lectura no llega a ban (L74: la misma foto daba 90 tal cual y 120 enderezada; se queda con la que más suma), `ocr.leer(..., preparar=True)` la relee en grises, invertida si es oscura, agrandada y enderezada (perfil de proyección, ±12°; con Pillow, y sin él no se hace). Solo si hay inversión o giro: agrandar sin más no ganaba nada. El caso, torcido 5° y en modo oscuro: de 9 frases clave, 3 → 9; `tessdata_best` no aportaba. La regla y el perdón leen la misma foto: `_IMAGENES_LEIDAS` la recuerda 5 min.
 - Por chat en `/config` (`chat_settings.ocr_enabled`, defecto 1; ilegible = encendido). Idiomas: `wordlists.active_langs()` filtrados por los instalados (pedir uno que falta tumba la llamada entera); `OCR_LANGS` los fija.
 - El aviso de imagen dudosa (`ocr_review`) solo avisa, con freno de 30 min por persona, y sale **después de decidir y solo si no se actúa** (`diferido` + `_soltar_aviso_imagen`; caso Joka).
+- **PP-OCRv6 tiny, a prueba desde el 31-dic** (L91): lee el texto puesto sobre una foto (14 de 16 líneas; Tesseract, 0). Condición del admin: memoria solo puntual, nunca cargado en el bot (hay test). El bot deja las fotos en `data/ocr_prueba/cola`; `cazaspam-ocr-prueba.timer` (05:30) las lee en un contenedor sin red, apunta en `resultados.jsonl` y las borra. No decide nada; se cierra sola a las 40 fotos o 30 días.
 - Mismo vocabulario que el texto; `config/blacklist/ocr/` se suma y está vacía. `wordlists.modo_ocr()` entra en la clave de la caché de patrones. Patrones con `[\s\S]{0,N}` porque el OCR parte palabras; «activar», «instalación» o «licencia» nunca van sueltas en grupos de Windows.
 
 **Contenido comercial**: el catálogo pirata (`_marcas_distintas` ≥ `_CATALOGO_MIN` = 4 marcas de pago distintas; la lista por defecto es `commercial_ad._DEFAULT_SOFTWARE_CATALOG` y un `commercial_software_catalog.txt` la sustituye entera) suma 40 y no decide solo (L18). Oferta de dinero + privado (`commercial_dm_cta.txt`) = +35; ganchos (`commercial_teaser.txt`) 1 = +20, 2+ = +45; guion entero +25. Sin oferta de dinero o trabajo, ni ganchos ni privado cuentan (hay test) (L19). «Trabajo extra» es oferta solo como «tengo un trabajo extra» / «trabajo extra al que…» (L20).
@@ -291,4 +292,4 @@ GitHub guarda solo 14 días: `scripts/traffic_log.py` los acumula en `traffic/hi
 
 Lo nuevo va en su apartado temático de este fichero como invariante de 1-3 líneas (qué no hacer, el número medido, el test que lo fija), nunca al final por fecha. El relato (el caso, la medida, lo que se probó) va a `docs/lecciones.md` como lección nueva, con su línea en el índice, y aquí se cita con `(Ln)`. Un procedimiento de varios pasos que se usa a veces, a una skill en `.claude/skills/`. Las preferencias del admin y el estado del trabajo, a la memoria.
 
-*Actualizado: 2026-12-31 — 30 detectores, 2868 tests, 1.417 claves por idioma.*
+*Actualizado: 2026-12-31 — 30 detectores, 2872 tests, 1.417 claves por idioma.*

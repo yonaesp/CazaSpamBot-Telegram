@@ -96,6 +96,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L88](#l88) · El enlace que ya no está: la prueba va dentro del aviso, y las webs de «nudify»
 - [L89](#l89) · Familias de webs de spam: por el nombre, y medidas contra el millón más visitado
 - [L90](#l90) · El editor nuevo de Telegram: mensajes sin `text` que nadie leía, y las reacciones del baneado
+- [L91](#l91) · Un lector de imágenes mejor, a prueba y sin memoria fija
 
 ---
 
@@ -2571,3 +2572,29 @@ personales), `mensaje_rico.texto_mtproto`.
 **Las reacciones.** Banear no quita las reacciones: el perfil de quien cayó por `reaction_farming` seguía bajo cada mensaje, que era lo que buscaba.
 `federation.retirar_reacciones` usa `deleteAllMessageReactions` (Bot API 10.0) en los grupos donde se le vio reaccionar, solo con el ban aplicado.
 Tests: `tests/test_editor_nuevo_l90.py`; escenas en el simulador.
+
+<a id="l91"></a>
+## L91 · Un lector de imágenes mejor, a prueba y sin memoria fija
+
+**La medida** (31-dic-2026, N100 con la máquina cargada). 20 imágenes hechas para esto (casino, trabajo, chino y una captura normal; fondo claro,
+oscuro y torcido, cartel, sobre una foto y letra pequeña), 100 líneas de texto, y cuenta la línea leída entera:
+
+| Lector | Líneas | Mediana | Memoria |
+|---|---|---|---|
+| Tesseract como lo usa el bot (dos lecturas) | 58 | 1,5 s | ~50 MB |
+| PP-OCRv6 small (el que trae RapidOCR 3.10.1) | 94 | ~10 s | 776 MB |
+| PP-OCRv6 tiny | 94 | 0,8 s | 320 MB |
+
+La diferencia está en el texto puesto sobre una foto: Tesseract, 0 de 16 líneas en español; tiny, 14 de 16. En chino, 0 y 20 de 20 (el bot no pide
+chino en las fotos a propósito, L84). En 135 fotos normales de los grupos, tiny no dispara ninguna regla y tarda 1,2 s de mediana; pico, 698 MB.
+
+**La condición del admin**: «el de ocr nuevo si es puntual no pasa nada, si es uso de ram permanente dejamos el actual». Por eso no se carga en el
+bot (hay test): `ocr_prueba.guardar` deja en `data/ocr_prueba/cola` cada foto que ya lee Tesseract, y `cazaspam-ocr-prueba.timer` (05:30) las lee
+en un contenedor que muere al acabar, apunta la diferencia y las borra. Solo existe en este servidor: sin esa carpeta, el bot no guarda nada. Se
+cierra sola a las 40 fotos o los 30 días, con un resumen por Telegram.
+
+**Trampas.**
+- Ese contenedor va sin red ni root: abre imágenes de desconocidos con código de terceros, y onnxruntime trae telemetría.
+- Una de cada tres fotos normales sale con algún carácter chino inventado (6 como mucho). La regla de alfabeto no se aplica a su texto sin medirlo antes.
+- `timeout` por fuera de `podman run` no para el contenedor: va dentro.
+Tests: `tests/test_ocr_prueba_l91.py`. Los guiones, en `ocr_prueba/` (fuera de git).
