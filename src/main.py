@@ -8,6 +8,7 @@ import signal
 from pathlib import Path
 
 import aiohttp
+from telegram import Update
 from telegram.ext import (
     AIORateLimiter,
     Application,
@@ -16,10 +17,11 @@ from telegram.ext import (
     CommandHandler,
     MessageHandler,
     MessageReactionHandler,
+    TypeHandler,
     filters,
 )
 
-from . import actualizaciones, admin, barrido_bios, borrado_diferido, cas_vigia, chat_picker, cuenta_robada, cuenta_secundaria, chat_settings_cmd, config_panel, errata_mencion, group_clean, lang_cmd, maintenance, notify_prefs, quienfue_cmd, recien_llegados, scan_cmd, scanuser_cmd, telethon_bridge, topweekly, verification, vigia_cuelgue, warns_mod
+from . import actualizaciones, admin, barrido_bios, borrado_diferido, cas_vigia, chat_picker, cuenta_robada, cuenta_secundaria, chat_settings_cmd, config_panel, errata_mencion, group_clean, lang_cmd, maintenance, mensaje_rico, notify_prefs, quienfue_cmd, recien_llegados, scan_cmd, scanuser_cmd, telethon_bridge, topweekly, verification, vigia_cuelgue, warns_mod
 from .config import load_config
 from .db import DB
 from .handlers import (
@@ -596,6 +598,10 @@ def main() -> int:
     )
     app.bot_data["cfg"] = cfg
     app.bot_data["db"] = db
+
+    # Antes que nada: los mensajes del editor nuevo llegan sin `text` (L90). En su propio
+    # grupo, para que los filtros y comandos de abajo ya los vean como mensajes normales.
+    app.add_handler(TypeHandler(Update, mensaje_rico.al_llegar), group=-1)
 
     # Comandos admin (en DMs y grupos, solo admin pasa).
     app.add_handler(CommandHandler("start", admin.cmd_start_entrada))

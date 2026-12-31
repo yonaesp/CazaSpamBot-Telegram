@@ -198,6 +198,11 @@ def _encuesta(pregunta, *opciones):
                                  for i, o in enumerate(opciones)]}}
 
 
+def _rico(*bloques):
+    """Un mensaje del editor nuevo de Telegram, tal cual lo da la Bot API 10.1."""
+    return {"rich_message": {"blocks": list(bloques)}}
+
+
 def _usuario(u):
     d = {"id": u["id"], "is_bot": False, "first_name": u["nombre"], "language_code": "es"}
     if u.get("username"):
@@ -219,7 +224,10 @@ class Sim:
         from telegram import Update
         _upd[0] += 1
         antes = len(LLAMADAS)
-        await handler(Update.de_json({"update_id": _upd[0], **upd}, self.app.bot), self.app)
+        update = Update.de_json({"update_id": _upd[0], **upd}, self.app.bot)
+        from src import mensaje_rico
+        await mensaje_rico.al_llegar(update, self.app)      # como en main.py: antes que todos
+        await handler(update, self.app)
         return LLAMADAS[antes:]
 
     async def entra(self, cid, u):
@@ -371,6 +379,27 @@ async def escenas(s: Sim) -> None:
         (25, _encuesta("¿Cuánto os costó el portátil?", "Menos de 500€", "Entre 500€ y 1000€", "Más de 1000€"))], None)
     await s.escena("Persona normal: encuesta de emojis y otra con @admin", c4, _nuevo(38, "Nuria Gil", "nuriag"), [
         (25, _encuesta("👍 o 👎", "👍👍👍", "👎👎👎")), (9, _encuesta("@admin ¿cambiamos las reglas?", "Sí", "No"))], None)
+
+    # Escrito con el editor nuevo: llega sin `text` ni `caption` (L90).
+    await s.escena("Anuncio en una tabla del editor nuevo", c1, _nuevo(60, "Marta Ruano"), [
+        (25, _rico({"type": "heading", "size": 1, "text": "Trabajo desde casa"},
+                   {"type": "table", "cells": [[{"text": "Sueldo"}, {"text": "entre 200 y 300 euros al día"}],
+                                               [{"text": "Contacto"}, {"text": "escribidme por privado, busco 5 personas"}]]}))],
+        "kick")
+    await s.escena("Enlace escondido en el editor nuevo", c2, _nuevo(61, "Celia Prado"), [
+        (25, _rico({"type": "details", "summary": "Packs gratis", "blocks": [{"type": "paragraph", "text": [
+            {"type": "bold", "text": "🔥 entra ya "},
+            {"type": "url", "text": "aquí", "url": "https://t.me/+Ab3dEfGhIjk"}]}]}))], "ban")
+    await s.escena("Persona normal: tutorial largo con el editor nuevo", c3, _nuevo(62, "Pablo Sanz", "pablosanz"), [
+        (25, _rico({"type": "heading", "size": 2, "text": "Cómo arreglé el error 0x800f0922"},
+                   {"type": "paragraph", "text": ["Primero abrí ", {"type": "code", "text": "services.msc"},
+                                                  " y reinicié Windows Update."]},
+                   {"type": "pre", "language": "powershell",
+                    "text": "DISM /Online /Cleanup-Image /RestoreHealth\nsfc /scannow"},
+                   {"type": "list", "items": [
+                       {"label": "1.", "blocks": [{"type": "paragraph", "text": "Reinicia el equipo."}]},
+                       {"label": "2.", "blocks": [{"type": "paragraph", "text": "Vuelve a buscar actualizaciones."}]}]})),
+        (9, _rico({"type": "paragraph", "text": "¿A alguien más le ha pasado con la última actualización?"}))], None)
 
     # Familias de webs que solo se anuncian en el spam (L89).
     await s.escena("Recién llegado pega la web de un casino", c1, _nuevo(39, "Daniel Soto"), [

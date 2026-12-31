@@ -9,7 +9,7 @@
 [![python-telegram-bot](https://img.shields.io/badge/PTB-22.8-26A5E4?logo=telegram&logoColor=white)](https://python-telegram-bot.org/)
 [![Telethon](https://img.shields.io/badge/Telethon-1.44-blueviolet)](https://docs.telethon.dev/)
 [![Idiomas](https://img.shields.io/badge/idiomas-es%20%7C%20en%20%7C%20a%C3%B1ade%20el%20tuyo-orange)](src/locales/README.md)
-[![Tests](https://img.shields.io/badge/tests-2844%20passing-success)](#tests)
+[![Tests](https://img.shields.io/badge/tests-2868%20passing-success)](#tests)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 🌍 [**English**](README.md) · **Español**
@@ -120,7 +120,7 @@ La cuenta **no se delata**: leer una historia o un canal no cuenta como visualiz
 | `photos_batch` 🔑 | Varias fotos de perfil subidas en minutos: cuenta montada |
 | `cas` · `lols_bot` | Spammers fichados en las listas mundiales |
 
-Y además: perfil evidente de spam (nombre entero en otro alfabeto, letras disfrazadas con homoglifos), lo aprendido de tus `/spam`, el texto de las imágenes, las historias y las encuestas, y el antiflood por persona.
+Y además: perfil evidente de spam (nombre entero en otro alfabeto, letras disfrazadas con homoglifos), lo aprendido de tus `/spam`, el texto de las imágenes, las historias, las encuestas, los mensajes del editor nuevo, y el antiflood por persona.
 </details>
 
 ---
@@ -427,7 +427,7 @@ Contarnos que baneó a alguien legítimo vale tanto como el código: [CONTRIBUTI
 ## 🧪 Tests
 
 ```bash
-.venv/bin/python -m pytest tests/ -q     # 2844 tests
+.venv/bin/python -m pytest tests/ -q     # 2868 tests
 ```
 
 Cada detector tiene tests de lo que debe cazar **y de lo que no**, con casos reales. Un falso positivo es peor que un falso negativo.

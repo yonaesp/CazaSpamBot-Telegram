@@ -368,12 +368,12 @@ def _attach_bots_ajenos(client, events, context) -> None:
             bot_id = getattr(autor, "id", None) or getattr(m, "sender_id", None)
             if not bot_id or not event.chat_id:
                 return
-            from . import handlers
+            from . import handlers, mensaje_rico
             await handlers.revisar_bot_desde_mtproto(
                 context, chat_id=_marked_chat_id(event.chat_id), message_id=m.id,
                 bot_id=bot_id, username=getattr(autor, "username", None),
                 first_name=getattr(autor, "first_name", None),
-                llamado_por=getattr(guest, "user_id", None), texto=m.message,
+                llamado_por=getattr(guest, "user_id", None), texto=mensaje_rico.texto_mtproto(m),
             )
         except Exception as exc:  # noqa: BLE001 — un handler suelto jamás tumba el bot
             log.warning("bots ajenos (cuenta secundaria) exc: %s", exc)

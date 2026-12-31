@@ -1,6 +1,6 @@
 # CazaSpamBot — Bot Antispam Telegram
 
-Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~31.400 LOC en `src/`, Podman, **2844 tests**, 30 detectores (un módulo cada uno en `src/detectors/`).
+Bot de moderación antispam **en producción 24/7**, multi-grupo, federado y **bilingüe** (es/en). ~31.800 LOC en `src/`, Podman, **2868 tests**, 30 detectores (un módulo cada uno en `src/detectors/`).
 
 > **Estado: PRODUCCIÓN.** No es un esqueleto. Cualquier cambio afecta grupos reales con miles de usuarios. **Investiga > Confirma > Actúa.**
 
@@ -91,6 +91,8 @@ Todo el texto que ve el usuario vive en `src/locales/<código>.json` (`es.json` 
 - Recién llegados: vigilancia de **7 días** (con 24 h, la red escribía a las 29,6 h). El nombre se mira en cada vuelta los 7 días (`get_chat_member`, gratis); Telethon y listas, cada 1 h el primer día y cada 6 h después. No igualar `MAX_NOMBRES_POR_CICLO` con `MAX_POR_CICLO` (hay test; las cuentas del presupuesto también). El repaso guarda el nombre y registra el cambio; `updateUserName` lanza `recien_llegados.revisar_ahora`, que no decide nada y usa la misma `_revisar_perfil` (solo vigilados que no han escrito, 2 min por persona) (L16). **El armado** (L63): entran con el perfil vacío y se ponen foto, @ y bio minutos antes de escribir (medido: 3,5 y 4,6 min; la lectura por hora no llega). `vigilar_armado_job` mira cada minuto con `getChat` de la **Bot API** (da bio, foto, @ y canal personal de cualquier miembro, gratis y sin la cuenta secundaria) si ha cambiado el perfil de quien entró en las últimas 24 h, y solo entonces lanza `revisar_ahora(forzar=True)`: perfil completo y listas. No decide nada (test con `ast`), 6 disparos por persona, y ante un 429 se aparta 15 min. En el repaso, el criterio del join se aplica entero siempre que hay perfil leído, no solo si el nombre dispara; el mudo por nombre Han sigue siendo solo por el nombre.
 
 **Fuera de `text` y `caption`** (`contenido_extra.py`, L71): encuesta, lista de tareas, lugar y `link_preview_options.url` se envuelven y los juzgan los mismos detectores; el módulo no puntúa (hay test). Telegram no marca los enlaces de la pregunta ni de las opciones: se añaden las entidades. Ese texto no cuenta como escrito por la persona (top semanal, último mensaje, aprendizaje, perdón, «solo emojis», vía de `@admin`). Un sitio del mapa (con id de Google o Foursquare) solo se lee si lleva enlace o mención.
+
+**El editor nuevo** (`mensaje_rico.py`, L90): un Premium puede escribir un mensaje que llega sin `text` ni `caption`, solo en `rich_message` (PTB 22.8 lo deja en `api_kwargs`); cuatro anuncios que son ban pasaban sin que nadie los leyera. `al_llegar` rellena `text`/`entities` (o pie y foto) en el grupo de handlers -1, antes que todo (hay test con `ast`): desde ahí es un mensaje escrito por la persona, no un formulario. No puntúa ni se recorta (un hueco escondería el anuncio). Por Telethon, el texto de un mensaje se lee con `mensaje_rico.texto_mtproto`, nunca `.message` a pelo.
 
 **Por dónde entra cada uno**: `seen_users.join_via` y `via=` en el log del join. Solo se apunta, no decide nada (test con `ast`); del enlace, su nombre o una huella, nunca la dirección (L72).
 
@@ -289,4 +291,4 @@ GitHub guarda solo 14 días: `scripts/traffic_log.py` los acumula en `traffic/hi
 
 Lo nuevo va en su apartado temático de este fichero como invariante de 1-3 líneas (qué no hacer, el número medido, el test que lo fija), nunca al final por fecha. El relato (el caso, la medida, lo que se probó) va a `docs/lecciones.md` como lección nueva, con su línea en el índice, y aquí se cita con `(Ln)`. Un procedimiento de varios pasos que se usa a veces, a una skill en `.claude/skills/`. Las preferencias del admin y el estado del trabajo, a la memoria.
 
-*Actualizado: 2026-12-30 — 30 detectores, 2844 tests, 1.417 claves por idioma.*
+*Actualizado: 2026-12-31 — 30 detectores, 2868 tests, 1.417 claves por idioma.*

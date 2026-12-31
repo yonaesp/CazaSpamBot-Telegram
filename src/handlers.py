@@ -70,7 +70,7 @@ from .detectors import tg_deeplink as tgdeep_det
 from .detectors import unicode_script as script_det
 from .detectors import url_blocklist as url_det
 from .detectors import web_spam as web_spam_det
-from .federation import ban_en_un_grupo, federate_ban, no_era_spam, unfederate_ban
+from .federation import ban_en_un_grupo, federate_ban, no_era_spam, retirar_reacciones, unfederate_ban
 from .notifier import Notifier
 from .scoring import Decision, decide
 
@@ -3091,6 +3091,9 @@ async def on_message_reaction(update: Update, context: ContextTypes.DEFAULT_TYPE
                         seconds=cfg.reaction_threshold_seconds),
         first_name=user.first_name,
     )
+    # Solo si el ban se aplicó de verdad (ni modo sombra ni admin del grupo).
+    if not cfg.shadow and db.is_banned(user.id):
+        await retirar_reacciones(context.bot, db, user.id)
 
 
 # ---------------- Aplicar acción ----------------

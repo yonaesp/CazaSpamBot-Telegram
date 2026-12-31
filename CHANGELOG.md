@@ -5,6 +5,12 @@ cada commit: para el detalle está el historial de git. Desde la v1.0.0 cada ver
 publicada lleva su número (`stable` apunta a la última); los hitos de antes, solo
 la fecha.
 
+## Sin publicar · 2026-12-31 · Lee los mensajes del editor nuevo de Telegram
+
+- Los usuarios Premium pueden escribir con un editor nuevo (títulos, tablas, fotos entre el texto). Esos mensajes llegaban vacíos
+  al bot y ninguna regla los miraba. Ahora se juzgan igual que cualquier otro, también al editarlos y con `/scan` y `/spam`.
+- Cuando alguien cae por reaccionar en masa, sus reacciones también se borran. Hace falta el permiso de borrar mensajes.
+
 ## Sin publicar · 2026-12-30 · Reconoce las webs de spam por su nombre, y el aviso trae la prueba
 
 - Nuevo detector: webs de familias que casi solo se anuncian en el spam. Casinos sin licencia, desnudos falsos con IA, inversión

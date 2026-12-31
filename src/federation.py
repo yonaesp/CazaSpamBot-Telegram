@@ -150,6 +150,27 @@ async def _retirar_mensajes(bot: Bot, db: DB, user_id: int, chats: list[int],
     return total
 
 
+async def retirar_reacciones(bot: Bot, db: DB, user_id: int) -> int:
+    """Quita las reacciones del que cayó por reaccionar en ráfaga (L90). Nunca lanza.
+
+    Banear no las borra, y su perfil seguía a la vista bajo cada mensaje: era justo lo que
+    buscaba. Solo se llama tras un ban por `reaction_farming`.
+    """
+    hechos = 0
+    try:
+        for cid in db.chats_con_reacciones(user_id):
+            try:
+                await bot.delete_all_message_reactions(chat_id=cid, user_id=user_id)
+                hechos += 1
+            except TelegramError as exc:       # sin permiso de borrar mensajes, o ya no hay ninguna
+                log.warning("reacciones del baneado user=%s chat=%s: %s", user_id, cid, exc.message)
+    except Exception as exc:  # noqa: BLE001 — la limpieza jamás tumba un ban
+        log.warning("reacciones del baneado user=%s: %s", user_id, exc, exc_info=True)
+    if hechos:
+        log.info("reacciones del baneado user=%s retiradas en %d grupos", user_id, hechos)
+    return hechos
+
+
 # Lo que se marca como «no era spam» no vuelve a castigar a esa persona durante este tiempo.
 NO_ERA_SPAM_S = 7 * 24 * 3600
 

@@ -1085,6 +1085,12 @@ class DB:
             ).fetchone()
         return int(row["n"]) if row else 0
 
+    def chats_con_reacciones(self, user_id: int) -> list[int]:
+        """Los grupos donde se ha visto reaccionar a esta persona."""
+        with self._cur() as c:
+            return [r["chat_id"] for r in c.execute(
+                "SELECT DISTINCT chat_id FROM reaction_events WHERE user_id=?", (user_id,))]
+
     def set_welcome_msg(self, chat_id: int, user_id: int, msg_id: int | None) -> None:
         """Recuerda qué mensaje es la bienvenida de este usuario en este chat."""
         with self._cur() as c:

@@ -95,6 +95,7 @@ Una lección nueva va al final, con el número siguiente y su línea en el índi
 - [L87](#l87) · Bienvenidas para cada fiesta: las que se mueven, y el calendario chino que se equivoca
 - [L88](#l88) · El enlace que ya no está: la prueba va dentro del aviso, y las webs de «nudify»
 - [L89](#l89) · Familias de webs de spam: por el nombre, y medidas contra el millón más visitado
+- [L90](#l90) · El editor nuevo de Telegram: mensajes sin `text` que nadie leía, y las reacciones del baneado
 
 ---
 
@@ -2544,3 +2545,29 @@ quito?» se llevaba 60 puntos de `url_blocklist` y un silencio. Preguntar por un
 **Límites.** Por el nombre se reconoce el 45 % de la lista de juego de hagezi y el 15 % de la de porno: quien se llame «lucky-river.com» pasa. No
 se empaqueta ninguna lista entera: serían 70.000 líneas que caducan en días para una docena de casos en siete meses.
 Tests: `tests/test_web_spam_l89.py`; escenas en el simulador.
+
+<a id="l90"></a>
+## L90 · El editor nuevo de Telegram: mensajes sin `text` que nadie leía, y las reacciones del baneado
+
+**El caso.** No lo destapó un spam, sino leer el registro de cambios de la Bot API (31-dic-2026, encargo del admin: «investiga si hay novedades
+relevantes»). Desde el 14-jul-2026 cualquier usuario Premium escribe con el «editor enriquecido»: títulos, tablas, fotos, 32.768 caracteres. Ese
+mensaje llega sin `text` ni `caption`; todo va en `rich_message` (Bot API 10.1). PTB 22.8 no lo conoce y lo deja en `api_kwargs`.
+
+**La medida.** En el simulador, cuatro anuncios escritos normal y con el editor nuevo: ban, ban, expulsión y ban, frente a nada, nada, nada y
+nada. En los grupos, desde el 14-jul quedaban 2 mensajes así, de una persona normal; uno borrado no saldría. tg-spam lo arregló en julio y
+PythonID-bot documenta un spam real que entró por ahí. Reenviados esos dos por la Bot API: `text` vacío, y ahora 91 y 82 caracteres leídos.
+
+**El arreglo.** `mensaje_rico.py` rellena `text` y `entities` (o el pie y la foto) nada más llegar, en el grupo de handlers -1. No se envuelve a
+mitad de camino como una encuesta (L71) porque esto sí lo ha escrito la persona: cuenta para el último mensaje, el top y el aprendizaje, y lo ven
+también los filtros, `/spam`, `/scan` y los comandos. Venir del editor nuevo no puntúa. Por la cuenta secundaria (bots invitados y canales
+personales), `mensaje_rico.texto_mtproto`.
+
+**Decisiones que parecen raras.**
+- El texto no se recorta. Los detectores tardan lo mismo por carácter (con 32.768, unos 0,3 s), y un recorte deja un hueco donde esconder el anuncio.
+- Los enlaces que Telegram no marca (`noautolink`) se marcan, salvo en el código: en un mensaje normal tampoco cuentan ahí.
+- Los botones solo pasan a `reply_markup` si los puso un bot. En una persona ya cuentan como enlaces, y `inline_buttons` la expulsaría por la forma.
+- Con foto y texto, es una foto con pie; con varias fotos, el OCR solo lee la primera.
+
+**Las reacciones.** Banear no quita las reacciones: el perfil de quien cayó por `reaction_farming` seguía bajo cada mensaje, que era lo que buscaba.
+`federation.retirar_reacciones` usa `deleteAllMessageReactions` (Bot API 10.0) en los grupos donde se le vio reaccionar, solo con el ban aplicado.
+Tests: `tests/test_editor_nuevo_l90.py`; escenas en el simulador.

@@ -41,6 +41,8 @@ import asyncio
 import logging
 import time
 
+from . import mensaje_rico
+
 log = logging.getLogger("antispam")
 
 # PTB procesa los updates de UNO EN UNO, así que cada segundo aquí es un segundo
@@ -130,9 +132,9 @@ async def _leer(client, entidad) -> str | None:
         posts = await asyncio.wait_for(
             client.get_messages(entidad, limit=_MAX_POSTS), _TIMEOUT_S)
         for m in posts or []:
-            # `.message` es el texto plano; un post solo con imagen no aporta nada
-            # que un regex pueda leer, y se salta sin más.
-            cuerpo = (getattr(m, "message", "") or "").strip()
+            # El texto plano, también el del editor nuevo (L90); un post solo con imagen
+            # no aporta nada que un regex pueda leer, y se salta sin más.
+            cuerpo = mensaje_rico.texto_mtproto(m).strip()
             if cuerpo:
                 trozos.append(cuerpo)
     except Exception as exc:  # noqa: BLE001
